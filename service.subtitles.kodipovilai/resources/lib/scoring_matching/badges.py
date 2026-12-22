@@ -16,7 +16,8 @@ def _mark_current(results):
     then its private stable identity when a provider refreshed transport data."""
     try:
         cur = core_selection.get_current_subtitle()
-        if not cur:
+        # A pick of the previous video is not on screen here, whatever row of this list looks the same.
+        if not cur or not core_selection.current_subtitle_on_this_video():
             return results
         match = next((i for i, c in enumerate(results)
                       if c.get('link') == cur), None)

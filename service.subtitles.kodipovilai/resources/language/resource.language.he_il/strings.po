@@ -655,8 +655,8 @@ msgid "AI translation: gender proofread by a stronger model"
 msgstr "תרגום AI: בדיקת זכר/נקבה במודל חזק"
 
 msgctxt "#32557"
-msgid "When an AI translation finishes (a subtitle picked from the list, or the automatic translation on play), one request to a stronger Gemini model (3.7 Flash, then 3.8, then 3.6 -- about 20 requests a day each on a free key) reads the whole title and corrects the masculine/feminine and singular/plural forms the translator got wrong (who speaks to whom). Only gendered forms change (word endings, את/אתה, הוא/היא...); a correction that touches anything else is dropped. The subtitles show as usual; the corrected file replaces them a few minutes later. When these models are busy or out of quota, the translation stays as it is. A translation made before -- from the cache or the community pool -- is proofread once, the first time it is opened (a pooled one when the subtitle it was translated from is in the list), and the corrected file goes to the pool for everyone. With a paid key this is one more request per title. Measured, of the lines it changed: 3.7 on two films fixed 56 and broke none, 3.8 on one film fixed 34 and broke 1."
-msgstr "כשתרגום AI מסתיים (כתובית שנבחרה מהרשימה, או התרגום האוטומטי בהפעלה), בקשה אחת למודל Gemini חזק יותר (Flash 3.7, אחריו 3.8 ואחריו 3.6 -- כ-20 בקשות ביום לכל אחד במפתח חינמי) קוראת את כל הכותר ומתקנת צורות זכר/נקבה ויחיד/רבים שהתרגום טעה בהן (מי מדבר אל מי). רק צורות המגדר משתנות (סיומות, את/אתה, הוא/היא...); תיקון שנוגע בכל דבר אחר נזרק. הכתוביות מוצגות כרגיל, והקובץ המתוקן מחליף אותן כעבור כמה דקות. כשהמודלים האלה עמוסים או שנגמרה להם המכסה, התרגום נשאר כמו שהוא. תרגום קודם -- מהמטמון או מהמאגר הקהילתי -- נבדק פעם אחת, כשהוא נפתח לראשונה (תרגום מהמאגר -- כשהכתובית שממנה תורגם נמצאת ברשימה), והקובץ המתוקן עובר למאגר לטובת כולם. במפתח בתשלום זו בקשה אחת נוספת לכל כותר. נמדד, מהשורות ששונו: 3.7 על שני סרטים תיקן 56 ולא שבר אף אחת, 3.8 על סרט אחד תיקן 34 ושבר אחת."
+msgid "When an AI translation finishes (a subtitle picked from the list, or the automatic translation on play), one request to a stronger Gemini model (the model is chosen below; a free key allows a limited number of requests a day) reads the whole title and corrects the masculine/feminine and singular/plural forms the translator got wrong (who speaks to whom). Only gendered forms change (word endings, את/אתה, הוא/היא...); a correction that touches anything else is dropped. The subtitles show as usual; the corrected file replaces them a few minutes later. When these models are busy or out of quota, the translation stays as it is. A translation made before -- from the cache or the community pool -- is proofread once, the first time it is opened (a pooled one when the subtitle it was translated from is in the list), and the corrected file goes to the pool for everyone. With a paid key this is one more request per title."
+msgstr "כשתרגום AI מסתיים (כתובית שנבחרה מהרשימה, או התרגום האוטומטי בהפעלה), בקשה אחת למודל Gemini חזק יותר (המודל נבחר בהגדרה שמתחת; מפתח חינמי מוגבל במספר הבקשות ביום) קוראת את כל הכותר ומתקנת צורות זכר/נקבה ויחיד/רבים שהתרגום טעה בהן (מי מדבר אל מי). רק צורות המגדר משתנות (סיומות, את/אתה, הוא/היא...); תיקון שנוגע בכל דבר אחר נזרק. הכתוביות מוצגות כרגיל, והקובץ המתוקן מחליף אותן כעבור כמה דקות. כשהמודלים האלה עמוסים או שנגמרה להם המכסה, התרגום נשאר כמו שהוא. תרגום קודם -- מהמטמון או מהמאגר הקהילתי -- נבדק פעם אחת, כשהוא נפתח לראשונה (תרגום מהמאגר -- כשהכתובית שממנה תורגם נמצאת ברשימה), והקובץ המתוקן עובר למאגר לטובת כולם. במפתח בתשלום זו בקשה אחת נוספת לכל כותר."
 
 msgctxt "#32652"
 msgid "Instant subtitles from Ktuvit / Wizdom"
@@ -877,3 +877,67 @@ msgstr "הטלפון וקודי חייבים להיות באותה רשת Wi-Fi.
 msgctxt "#32754"
 msgid "No network address found - the page opens on this device only"
 msgstr "לא זוהתה כתובת רשת - הדף נפתח רק במכשיר הזה"
+
+msgctxt "#32755"
+msgid "Google Translate failed"
+msgstr "Google Translate נכשל"
+
+msgctxt "#32756"
+msgid "Google is refusing requests from this network for now. Try again later."
+msgstr "גוגל חוסמת כרגע בקשות מהרשת הזו. נסו שוב מאוחר יותר."
+
+msgctxt "#32757"
+msgid "No secure connection. Check the date and time on the device."
+msgstr "אין חיבור מאובטח. בדקו את התאריך והשעה במכשיר."
+
+msgctxt "#32758"
+msgid "No connection to Google. Check the internet connection."
+msgstr "אין חיבור לגוגל. בדקו את החיבור לאינטרנט."
+
+msgctxt "#32759"
+msgid "Google sent an unusable answer. Try again."
+msgstr "התקבלה מגוגל תשובה לא תקינה. נסו שוב."
+
+msgctxt "#32760"
+msgid "the embedded subtitle could not be read from the stream this time - it can be picked again"
+msgstr "הכתובית המובנית לא נקראה מהזרם הפעם - אפשר לבחור אותה שוב"
+
+msgctxt "#32761"
+msgid "The embedded subtitle could not be read yet - trying once more shortly"
+msgstr "הכתובית המובנית עוד לא נקראה - מנסה שוב בעוד רגע"
+
+msgctxt "#32762"
+msgid "AI: the embedded subtitle could not be read this time - translating a matching subtitle instead"
+msgstr "AI: הכתובית המובנית לא נקראה הפעם - מתרגם במקומה כתובית תואמת לגרסה"
+
+msgctxt "#32763"
+msgid "No reliable source to check the timing"
+msgstr "אין מקור אמין לבדיקת התזמון"
+
+msgctxt "#32764"
+msgid "The timing check did not finish"
+msgstr "בדיקת התזמון לא הושלמה"
+
+msgctxt "#32765"
+msgid "The timing may not fit this file"
+msgstr "ייתכן שהתזמון לא מתאים לקובץ"
+
+msgctxt "#32766"
+msgid "Gender proofread: model"
+msgstr "בדיקת זכר/נקבה: מודל"
+
+msgctxt "#32767"
+msgid "Which Gemini model proofreads gender. Automatic (recommended): 3.8 Flash, then Helium when 3.8 is busy or out of quota; the model chosen for the translation itself is skipped, to keep its daily requests for translations. A model chosen here is the only one asked, even when it is also the translation model. A translation made with a Hebrew reference subtitle is always proofread by Gemini 4 Hydrogen."
+msgstr "איזה מודל Gemini בודק זכר/נקבה. אוטומטי (מומלץ): Flash 3.8, ואחריו Helium כש-3.8 עמוס או שנגמרה לו המכסה; המודל שנבחר לתרגום עצמו מדולג, כדי לשמור את הבקשות היומיות שלו לתרגומים. מודל שנבחר כאן הוא היחיד שנשאל, גם אם הוא גם מודל התרגום. תרגום שנעשה עם כתובית ייחוס בעברית נבדק תמיד ב-Gemini 4 Hydrogen."
+
+msgctxt "#32768"
+msgid "Automatic (recommended)"
+msgstr "אוטומטי (מומלץ)"
+
+msgctxt "#32769"
+msgid "Gemini Helium"
+msgstr "Gemini Helium"
+
+msgctxt "#32770"
+msgid "Gemini 4 Hydrogen"
+msgstr "Gemini 4 Hydrogen"

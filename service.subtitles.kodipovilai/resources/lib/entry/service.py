@@ -192,7 +192,7 @@ def _start_pool_queue_drainer(monitor):
 
 def _start_gp_later_runner(monitor):
     """Every few minutes, the gender proofread's queue (translate.gp_later_tick,
-    0.3.75): a translation whose proofread found gemini-3.7-flash busy is asked
+    0.3.75): a translation whose proofread found its models busy is asked
     again later, one request at a time and spaced out (gp_later). A request
     takes minutes, so it has a thread of its own, apart from the uploads."""
     def _loop():
@@ -255,6 +255,7 @@ def _start_he_warm_drainer(monitor):
                 return
             preload_at = time.time() + _background_settle_seconds()
             engine_ready = False
+            stuck = {}      # a job that could not be deleted -> its time: run once, not five times a second
             while not monitor.abortRequested():
                 picked_up = False
                 try:
@@ -267,12 +268,14 @@ def _start_he_warm_drainer(monitor):
                                 continue
                             path = os.path.join(d, fn)
                             info = None
-                            age = -1.0
+                            age, mtime = -1.0, None
                             try:
-                                import time as _t
-                                age = _t.time() - os.path.getmtime(path)
+                                mtime = os.path.getmtime(path)
+                                age = time.time() - mtime
                             except OSError:
                                 pass
+                            if path in stuck and stuck[path] == mtime:
+                                continue
                             try:
                                 with open(path, 'r', encoding='utf-8') as f:
                                     info = json.load(f)
@@ -282,8 +285,15 @@ def _start_he_warm_drainer(monitor):
                             # can't make us reprocess it in a tight loop.
                             try:
                                 os.remove(path)
-                            except OSError:
+                                stuck.pop(path, None)
+                            except FileNotFoundError:
                                 pass
+                            except OSError as e:
+                                if len(stuck) >= 2000:
+                                    stuck.clear()
+                                stuck[path] = mtime
+                                _hsm.dbg('drainer cannot delete {0} ({1}) -- run once, then '
+                                         'skipped'.format(fn, type(e).__name__))
                             if info:
                                 picked_up = True
                                 _hsm.dbg('drainer picked up {0} (queued {1:.1f}s ago)'.format(

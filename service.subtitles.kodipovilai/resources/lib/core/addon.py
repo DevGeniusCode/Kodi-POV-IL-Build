@@ -26,10 +26,23 @@ def addon():
     # a periodic background loop calls into one of them roughly once a
     # minute for the life of the Kodi session, so a fresh Addon() per call
     # meant a full settings.xml reparse every single time, indefinitely.
-    # The Addon() handle itself doesn't go stale -- getSetting/setSetting
-    # always read/write the live store -- so one cached instance is safe to
-    # reuse for the life of the process, across threads.
+    # A handle holds its own copy of the settings: after a save Kodi reloads
+    # only the FIRST live handle of an add-on id (CAddonMgr::ReloadSettings).
+    # In the service that is this one, made at start-up, so it stays current;
+    # the plugin's reused interpreter holds a later one and calls refresh().
     global _ADDON
     if _ADDON is None:
         _ADDON = xbmcaddon.Addon(ADDON_ID)
     return _ADDON
+
+
+def refresh():
+    """A new handle in place of a cached one, once per plugin / RunScript call (entry.plugin.main): with
+    reuselanguageinvoker the interpreter outlives the call, and its old handle would keep reading -- and save back --
+    the settings as they were then. Not for the service (see addon()). Keeps the old handle on failure."""
+    global _ADDON
+    if _ADDON is not None:
+        try:
+            _ADDON = xbmcaddon.Addon(ADDON_ID)
+        except Exception:
+            pass

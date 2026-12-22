@@ -66,28 +66,28 @@
 </variable>
 
 	<variable name="LockViewLayoutSetFocusColor">
-	<value condition="!String.IsEmpty(Skin.String(viewtypelockfocuscolor)">$INFO[Skin.String(viewtypelockfocuscolor)]</value>
+	<value condition="!String.IsEmpty(Skin.String(viewtypelockfocuscolor))">$INFO[Skin.String(viewtypelockfocuscolor)]</value>
 	<value>FFFFFF</value>
 	</variable>
 
 	<variable name="LockedPlayerOSd">
-	<value condition="$EXP[__SimplePlayerVisiblity]">https://www.iconsdb.com/icons/preview/white/lock-7-xxl.png</value>
-	<value condition="$EXP[__AdvancedPlayerVisiblity]">https://www.iconsdb.com/icons/preview/white/lock-7-xxl.png</value>
-	<value condition="$EXP[__NetflixPlayerVisiblity]">https://www.iconsdb.com/icons/preview/white/lock-7-xxl.png</value>
-	<value condition="$EXP[__PrettyplayerPlayerVisiblity]">https://www.iconsdb.com/icons/preview/white/lock-7-xxl.png</value>
+	<value condition="$EXP[__SimplePlayerVisiblity]">OverlayLocked.png</value>
+	<value condition="$EXP[__AdvancedPlayerVisiblity]">OverlayLocked.png</value>
+	<value condition="$EXP[__NetflixPlayerVisiblity]">OverlayLocked.png</value>
+	<value condition="$EXP[__PrettyplayerPlayerVisiblity]">OverlayLocked.png</value>
 	</variable>
 
 	<variable name="LockViewTypes_VAR">
-	<value condition="String.IsEqual(Skin.String(lock.view.type),posterviewtype)">https://www.iconsdb.com/icons/preview/white/lock-7-xxl.png</value>
-	<value condition="String.IsEqual(Skin.String(lock.view.type),shitposterviewtype)">https://www.iconsdb.com/icons/preview/white/lock-7-xxl.png</value>
-	<value condition="String.IsEqual(Skin.String(lock.view.type),panelviewtype)">https://www.iconsdb.com/icons/preview/white/lock-7-xxl.png</value>
-	<value condition="String.IsEqual(Skin.String(lock.view.type),widelistviewtype)">https://www.iconsdb.com/icons/preview/white/lock-7-xxl.png</value>
-	<value condition="String.IsEqual(Skin.String(lock.view.type),widepanelviewtype)">https://www.iconsdb.com/icons/preview/white/lock-7-xxl.png</value>
-	<value condition="String.IsEqual(Skin.String(lock.view.type),widepanelpostersviewtype)">https://www.iconsdb.com/icons/preview/white/lock-7-xxl.png</value>
-	<value condition="String.IsEqual(Skin.String(lock.view.type),widepanelfanartsviewtype)">https://www.iconsdb.com/icons/preview/white/lock-7-xxl.png</value>
-	<value condition="String.IsEqual(Skin.String(lock.view.type),listviewtype)">https://www.iconsdb.com/icons/preview/white/lock-7-xxl.png</value>
-	<value condition="String.IsEqual(Skin.String(lock.view.type),AdvancedViewList)">https://www.iconsdb.com/icons/preview/white/lock-7-xxl.png</value>
-	<value condition="String.IsEqual(Skin.String(lock.view.type),AdvancedWideViewList)">https://www.iconsdb.com/icons/preview/white/lock-7-xxl.png</value>
+	<value condition="String.IsEqual(Skin.String(lock.view.type),posterviewtype)">OverlayLocked.png</value>
+	<value condition="String.IsEqual(Skin.String(lock.view.type),shitposterviewtype)">OverlayLocked.png</value>
+	<value condition="String.IsEqual(Skin.String(lock.view.type),panelviewtype)">OverlayLocked.png</value>
+	<value condition="String.IsEqual(Skin.String(lock.view.type),widelistviewtype)">OverlayLocked.png</value>
+	<value condition="String.IsEqual(Skin.String(lock.view.type),widepanelviewtype)">OverlayLocked.png</value>
+	<value condition="String.IsEqual(Skin.String(lock.view.type),widepanelpostersviewtype)">OverlayLocked.png</value>
+	<value condition="String.IsEqual(Skin.String(lock.view.type),widepanelfanartsviewtype)">OverlayLocked.png</value>
+	<value condition="String.IsEqual(Skin.String(lock.view.type),listviewtype)">OverlayLocked.png</value>
+	<value condition="String.IsEqual(Skin.String(lock.view.type),AdvancedViewList)">OverlayLocked.png</value>
+	<value condition="String.IsEqual(Skin.String(lock.view.type),AdvancedWideViewList)">OverlayLocked.png</value>
 	</variable>
 
 
@@ -1080,10 +1080,10 @@
 	</variable>
 
 	<variable name="OsdInfoLabelVar">
-		<value condition="Player.Chapter + player.chaptercount">מקטע[COLOR button_focus] $INFO[Player.Chapter,(,)][/COLOR] / קטע[COLOR button_focus] $INFO[Player.ChapterCount,(,)][/COLOR]</value>
-		<value condition="![Player.Chapter + player.chaptercount)] + VideoPlayer.Content(episodes)">עונה $INFO[VideoPlayer.Season,[COLOR button_focus](,)[/COLOR]] / פרק $INFO[VideoPlayer.Episode,[COLOR button_focus](,)[/COLOR]]</value>
-		<value condition="![Player.Chapter + player.chaptercount)] + VideoPlayer.Content(movies) + !String.IsEmpty(VideoPlayer.TagLine)">$INFO[VideoPlayer.TagLine]</value>
-		<value condition="![Player.Chapter + player.chaptercount)] + VideoPlayer.Content(LiveTv)">מתחיל $INFO[VideoPlayer.StartTime,[COLOR button_focus](,)[/COLOR]] / מסתיים $INFO[VideoPlayer.EndTime,[COLOR button_focus](,)[/COLOR]]</value>
+		<value condition="Integer.IsGreater(Player.ChapterCount,0)">מקטע[COLOR button_focus] $INFO[Player.Chapter,(,)][/COLOR] / קטע[COLOR button_focus] $INFO[Player.ChapterCount,(,)][/COLOR]</value>
+		<value condition="!Integer.IsGreater(Player.ChapterCount,0) + VideoPlayer.Content(episodes)">עונה $INFO[VideoPlayer.Season,[COLOR button_focus](,)[/COLOR]] / פרק $INFO[VideoPlayer.Episode,[COLOR button_focus](,)[/COLOR]]</value>
+		<value condition="!Integer.IsGreater(Player.ChapterCount,0) + VideoPlayer.Content(movies) + !String.IsEmpty(VideoPlayer.TagLine)">$INFO[VideoPlayer.TagLine]</value>
+		<value condition="!Integer.IsGreater(Player.ChapterCount,0) + VideoPlayer.Content(LiveTv)">מתחיל $INFO[VideoPlayer.StartTime,[COLOR button_focus](,)[/COLOR]] / מסתיים $INFO[VideoPlayer.EndTime,[COLOR button_focus](,)[/COLOR]]</value>
 		<value>No Information</value>
 	</variable>
 
@@ -1666,7 +1666,7 @@
 	</variable>
 
 	<variable name="SetLabelflag">
-	<value condition="!String.IsEmpty(Player.Process(VideoFPS)">$VAR[NoLabelFlagFound]</value>
+	<value condition="!String.IsEmpty(Player.Process(VideoFPS))">$VAR[NoLabelFlagFound]</value>
 	</variable>
 
 	<variable name="NextPreviousIndicator">

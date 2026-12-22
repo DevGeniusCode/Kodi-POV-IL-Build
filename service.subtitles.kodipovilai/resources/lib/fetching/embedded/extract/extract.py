@@ -348,9 +348,18 @@ def _extract_cues(src, seeks, seg_start, want, entries,
         # not be read (a dropped connection, a stop, a cut answer) is not
         # that (review of 0.3.81, round 5).
         if (src.is_http and src._stats is not None and not src.tripped
-                and not getattr(src, '_cues_unsure', False)
+                and not getattr(src, 'cues_unsure', False)
                 and (positions or not seeks.get(CUES))):
             src._stats['why'] = 'no_index'
+        elif (src.is_http and src._stats is not None and not positions
+              and not src._stats.get('why')
+              and (src.tripped or getattr(src, 'cues_unsure', False))):
+            # An index that did not answer THIS time (the player still filling
+            # its buffer, a dropped connection) is said too: the caller
+            # translates a matching external subtitle, and the automatic pick
+            # reads the track once more later (autosub.embedded_retry).
+            src._stats['why'] = 'index_unread'
+            log('the subtitle index could not be read this time')
         return False
     if not src.is_http:
         # positions can now list a cluster more than once (one entry per relpos);

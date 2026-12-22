@@ -150,6 +150,14 @@ def remember_rejected_timing(job, text, cut_signature, verdict):
         job.setdefault('_rejected_timing', set()).add(timing_key)
 
 
+def _kept_verdict(job, cut_signature, key):
+    """The answer for a subtitle kept because a proven alternate agrees with it (jobs.apply_verified_human_fallback): in
+    sync as it is. Neither stored nor shared: the proof belongs to the other row."""
+    return {'status': common.STATUS_CONFIRMED, 'scale': 1.0, 'offset_ms': 0.0,
+            'diag': 'agrees with %r' % job.get('kept_by'),
+            'cut_signature': cut_signature, 'cache_key': key}
+
+
 def deep_verify(info, path, text, rel, playing, key, early_job=None):
     """Cross-check the actual file, exact-cut memory, oracle, then local audio.
 
@@ -256,6 +264,8 @@ def deep_verify(info, path, text, rel, playing, key, early_job=None):
             return path, {'status': STATUS_ALTERNATE_APPLIED,
                           'cut_signature': cut_signature,
                           'cache_key': final_key}
+        if early_job and early_job.get('kept_by'):
+            return path, _kept_verdict(early_job, cut_signature, final_key)
 
         fixed_text = None
         transient_oracle_search = False
@@ -372,6 +382,9 @@ def deep_verify(info, path, text, rel, playing, key, early_job=None):
                     return path, {'status': STATUS_ALTERNATE_APPLIED,
                                   'cut_signature': cut_signature,
                                   'cache_key': final_key}
+                if early_job and early_job.get('kept_by'):
+                    return path, _kept_verdict(early_job, cut_signature,
+                                               final_key)
 
         # Shared exact-cut learning, last: only when neither the playing file
         # nor a provider oracle could decide. A CONFIRMED record proves nothing

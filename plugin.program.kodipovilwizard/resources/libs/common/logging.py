@@ -29,7 +29,7 @@ try:
 except Exception:
     pass
 
-from resources.libs.common import tools
+from resources.libs.common import log_privacy, tools
 from resources.libs.common.config import CONFIG
 
 # Python 3 only. The previous try/except wrapper here used to
@@ -48,8 +48,6 @@ from urllib.parse import urlencode
 
 URL = 'https://paste.ubuntu.com/'
 EXPIRATION = 2592000
-REPLACES = (('//.+?:.+?@', '//USER:PASSWORD@'), ('<user>.+?</user>', '<user>USER</user>'), ('<pass>.+?</pass>',
-                                                                                            '<pass>PASSWORD</pass>'),)
 
 
 def log(msg, level=xbmc.LOGINFO):
@@ -291,9 +289,8 @@ def read_log(path):
 
 
 def clean_log(content):
-    for pattern, repl in REPLACES:
-        content = re.sub(pattern, repl, content)
-    return content
+    """The text that may go to a public paste page. A failure here stops the upload: a log is never posted unmasked."""
+    return log_privacy.mask(content)
 
 
 _SETTINGS_NOISE = ('<CSettingsManager>: requested setting (', ') was not found')

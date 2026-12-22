@@ -77,6 +77,47 @@ def parse_srt(text):
     return cues
 
 
+# Cues a release has BEFORE the playing file begins: a broadcast episode opens with "Previously on..." that the Blu-ray
+# does not have.  Re-timed by hand for the Blu-ray those cues sit at negative times ("-00:00:32,845 --> ..."); re-timed
+# by SubSync they land before 0.  No player shows a cue there, yet one of them made the whole file "malformed".  Only a
+# LEADING run is ever left out, and only a small one: a negative time anywhere later, or a run above any of these caps,
+# still leaves the file untouched.
+PRE_ZERO_MAX_SHARE = 0.15
+PRE_ZERO_MAX_CUES = 60
+PRE_ZERO_MAX_MS = 300000
+_NEG_TIMING_RE = re.compile(
+    r'^[ \t]*-(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})[ \t]*-->[ \t]*-?'
+    r'\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}', re.M)
+_BLOCK_SEP_RE = re.compile(r'\r?\n\r?\n+')
+
+
+def pre_zero_run_ok(dropped, total):
+    """True when `dropped` leading cues of `total` are few enough to leave out."""
+    return (dropped <= PRE_ZERO_MAX_CUES
+            and dropped <= PRE_ZERO_MAX_SHARE * max(total, 1))
+
+
+def without_pre_zero_lead(text):
+    """(text, dropped): the SRT without a leading run of cues that start at a negative time. (text, 0), unchanged, when
+    there is none, when a negative time comes later too, or when the run is above a cap."""
+    if not isinstance(text, str) or not _NEG_TIMING_RE.search(text):
+        return text, 0
+    blocks = [b for b in _BLOCK_SEP_RE.split(text.lstrip('\ufeff')) if b.strip()]
+    dropped = 0
+    for block in blocks:
+        negative = _NEG_TIMING_RE.search(block) if block.count('-->') == 1 else None
+        if negative is None:
+            break
+        if to_ms(*negative.group(1, 2, 3, 4)) > PRE_ZERO_MAX_MS:
+            return text, 0
+        dropped += 1
+    kept = blocks[dropped:]
+    if (not dropped or not kept or any(_NEG_TIMING_RE.search(b) for b in kept)
+            or not pre_zero_run_ok(dropped, len(blocks))):
+        return text, 0
+    return '\n\n'.join(b.strip('\r\n') for b in kept) + '\n', dropped
+
+
 def preflight_srt(text, allow_instant=False):
     """Strict, original-order SRT validation for an automatic rewrite.
 
@@ -88,6 +129,9 @@ def preflight_srt(text, allow_instant=False):
     from resources.lib.sync.align.estimate import breathe
     if not isinstance(text, str) or not text.strip():
         return [], 'empty subtitle'
+    if allow_instant:
+        # The subtitle being re-timed: apply_verdict() leaves the same run out of the rewrite.
+        text = without_pre_zero_lead(text)[0]
     cues = []
     previous_start = None
     blocks = [b for b in re.split(r'\r?\n\r?\n+', text.lstrip('\ufeff'))

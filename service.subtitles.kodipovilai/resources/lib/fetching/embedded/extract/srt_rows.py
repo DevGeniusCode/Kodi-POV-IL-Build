@@ -27,6 +27,9 @@ def _decode_frame(frame, codec):
         text = _ASS_TAG.sub('', text)
     elif up == 'S_TEXT/WEBVTT':
         text = _VTT_TAG.sub('', text)
+    # Some muxers store the line breaks of a cue as CR LF.  Written in text mode on Windows that became CR CR LF, which
+    # reads back as an empty line: the cue ended after its first line and the rest was a block without a time.
+    text = text.replace('\r\n', '\n').replace('\r', '\n')
     return text.strip('﻿').strip()
 
 

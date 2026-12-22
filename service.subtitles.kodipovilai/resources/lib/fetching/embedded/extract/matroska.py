@@ -303,7 +303,7 @@ def cues_pos(src, seeks, seg_start, log=None):
     following the further SeekHeads it lists (at most _SEEKHEAD_HOPS reads;
     what they list joins `seeks`, so a second caller reads nothing again).
     None when there is no Cues. A read that failed on the way (an empty or
-    short answer, an error) marks `src._cues_unsure`: the file may well have
+    short answer, an error) marks `src.cues_unsure`: the file may well have
     an index, so _extract_cues does not call it 'no_index' (review of
     0.3.90 -- the 0.3.81 lesson). Never raises."""
     pos = seeks.get(CUES)
@@ -318,7 +318,7 @@ def cues_pos(src, seeks, seg_start, log=None):
             hops += 1
             raw = src.read(nxt, 4096)
             if not raw:
-                _mark_cues_unsure(src)
+                mark_cues_unsure(src, log, 'a further SeekHead')
                 break
             b = Buf(raw, nxt)
             eid, _l = read_vint(b, True)
@@ -329,7 +329,7 @@ def cues_pos(src, seeks, seg_start, log=None):
             if b.p + size > len(raw):
                 raw += src.read(nxt + len(raw), b.p + size - len(raw)) or b''
                 if b.p + size > len(raw):
-                    _mark_cues_unsure(src)
+                    mark_cues_unsure(src, log, 'a further SeekHead')
                     break
             nxt = None
             for sid, spos in _seekhead_entries(raw[b.p:b.p + size], seg_start):
@@ -339,7 +339,7 @@ def cues_pos(src, seeks, seg_start, log=None):
                 elif sid not in seeks:
                     seeks[sid] = spos
     except Exception:
-        _mark_cues_unsure(src)
+        mark_cues_unsure(src)
     # remembered either way: the chain is read once a file
     seeks[SEEKHEAD] = None
     pos = seeks.get(CUES)
@@ -348,8 +348,12 @@ def cues_pos(src, seeks, seg_start, log=None):
     return pos
 
 
-def _mark_cues_unsure(src):
+def mark_cues_unsure(src, log=None, what=''):
+    """The index did not answer this time (`what` was read): said in the log, and not a file without one."""
     try:
-        src._cues_unsure = True
+        src.cues_unsure = True
+        if log is not None and what:
+            log('cues: %s did not answer in full (%s)'
+                % (what, getattr(src, 'last_answer', '') or 'no answer'))
     except Exception:
         pass

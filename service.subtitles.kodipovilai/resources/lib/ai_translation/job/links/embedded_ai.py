@@ -138,8 +138,10 @@ def embedded_ai(S):
             # failing (field: 'could not extract -- try another subtitle'),
             # translate the external subtitle that best matches the release,
             # as its own "AI translation" row would (owner, 14 Nov 2026: do
-            # not hide the row, fix it).
-            if (_emb_why.get('reason') in ('no_index', 'no_text', 'not_mkv')
+            # not hide the row, fix it). The same when its index did not
+            # answer this time.
+            if (_emb_why.get('reason') in ('no_index', 'no_text', 'not_mkv',
+                                           'index_unread')
                     and not S.proofread_only and not translation_cancelled(S)
                     and still_playing()):
                 _unreadable = external_for_unreadable_embedded(S.info, _emb_lang)
@@ -160,6 +162,8 @@ def embedded_ai(S):
                     if _no_text else
                     '(the file is not Matroska; its embedded subtitles are not '
                     'read yet)' if _reason == 'not_mkv'
+                    else 'from the stream this time (its index did not answer)'
+                    if _reason == 'index_unread'
                     else 'from the stream (its index has no subtitle lines)',
                     _unreadable.get('src_lang'), _unreadable.get('filename') or ''),
                 level='INFO')
@@ -168,6 +172,7 @@ def embedded_ai(S):
                         lang_display_he(_emb_lang),
                         lang_display_he(_unreadable.get('src_lang')))
                     if _no_text else
+                    kodi.localised(32762) if _reason == 'index_unread' else
                     'AI: את הכתובית המובנית בקובץ הזה אי אפשר לקרוא — '
                     'מתרגם במקומה כתובית תואמת לגרסה', time_ms=6000)
             S.payload, S.kind = _unreadable, 'engine_ai'

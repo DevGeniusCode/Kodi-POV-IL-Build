@@ -209,13 +209,13 @@
 		</item>
 		<item id="110">
 			<label>הקטן את משך ההשהיה של כתוביות (השתמש אם הכתוביות מוצגות מאוחר מדי)</label>
-			<property name="timer">https://www.iconsdb.com/icons/preview/white/arrow-142-xxl.png</property>
+			<property name="timer">buttons/spinctrl/arrow-light-up.png</property>
 			<onclick>SubtitleDelayPlus</onclick>
 			<visible>$EXP[osdmoviestvshowvisible]</visible>
 		</item>
 		<item id="111">
 			<label>הגדלת משך ההשהיה של הכתוביות (השתמשו אם הכתוביות מוצגות מוקדם מדי)</label>
-			<property name="timer">https://www.iconsdb.com/icons/preview/white/arrow-204-xxl.png</property>
+			<property name="timer">buttons/spinctrl/arrow-light-down.png</property>
 			<onclick>SubtitleDelayMinus</onclick>
 			<visible>$EXP[osdmoviestvshowvisible]</visible>
 		</item>
@@ -982,7 +982,7 @@
 	</include>
 	<include content="_FixOsdFlags">
 		<param name="flaglabel">AudioLanguage</param>
-		<param name="texture">https://www.iconsdb.com/icons/preview/white/speaker-xxl.png</param>
+		<param name="texture">dialogs/volume/volume.png</param>
 		<param name="visible">true</param>
 	</include>
 	<include content="_FixOsdFlags">

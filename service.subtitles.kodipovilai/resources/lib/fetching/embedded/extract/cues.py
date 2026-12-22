@@ -5,7 +5,7 @@
 import struct
 from resources.lib.fetching.embedded.extract.ebml import Buf, CUE_CLUSTER_POS, CUE_POINT, CUE_RELATIVE_POS, CUE_TIME, CUE_TRACK, CUE_TRACK_POS, CUES, read_uint, read_vint, walk
 from resources.lib.fetching.embedded.extract.tuning import CUES_CAP
-from resources.lib.fetching.embedded.extract.matroska import cues_pos
+from resources.lib.fetching.embedded.extract.matroska import cues_pos, mark_cues_unsure
 
 
 def read_cues(src, seeks, seg_start, want_track, log):
@@ -24,11 +24,16 @@ def read_cues(src, seeks, seg_start, want_track, log):
         return [], False
     raw = src.read(pos, 64 * 1024)
     if not raw:
+        mark_cues_unsure(src, log, 'the index')
         return [], False
     b = Buf(raw, pos)
     eid, _l = read_vint(b, True)
     size, slen = read_vint(b, False)
     if eid != CUES or slen == 0 or size is None:
+        if (getattr(src, 'is_http', False)
+                and not (getattr(src, 'last_answer', '') or '').startswith('HTTP 206')):
+            # an error page where the index should be, not the file's own bytes
+            mark_cues_unsure(src, log, 'the index')
         return [], False
     need = b.p + size
     if need > CUES_CAP:
@@ -51,6 +56,7 @@ def read_cues(src, seeks, seg_start, want_track, log):
         # An empty return makes the caller defer.
         log('cues element truncated (%d of %d bytes, no 429) -- deferring '
             'rather than indexing half the file' % (len(raw), need))
+        mark_cues_unsure(src)      # a cut answer, not the file's fault
         return [], False
     b = Buf(raw, pos)
     read_vint(b, True)

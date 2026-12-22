@@ -21,6 +21,15 @@ _GOOGLE_FALLBACK_WHY = {
     'error': 'שגיאת AI',
     'crash': 'שגיאת AI',
 }
+# google_translate.last_failure() kind -> the line that says it to the viewer
+_FAILURE_TITLE_ID = 32755
+_FAILURE_WHY_IDS = {'blocked': 32756, 'tls': 32757, 'network': 32758, 'reply': 32759}
+
+
+def _failure_note():
+    """The last Google failure of this thread, for the log."""
+    from resources.lib.ai_translation.providers import google_translate
+    return '{0} ({1})'.format(*google_translate.last_failure())
 
 
 # ---- download / translate -------------------------------------------
@@ -97,6 +106,8 @@ def google_fill_missing(missing, source_lang):
         from resources.lib.ai_translation.providers import google_translate
         out = google_translate.translate_srt('\n\n'.join(missing), source_lang)
         if not out:
+            kodi.log('Google fill failed: {0} -- keeping the source text for {1} '
+                     'entr(ies)'.format(_failure_note(), len(missing)), level='WARNING')
             return []
         got = [b for b in srt_blocks.parse_blocks(out)
                if any(u'\u05d0' <= c <= u'\u05ea'
@@ -178,6 +189,8 @@ def google_fill_and_save(chunks, done_by_index, src_text, source_lang,
                 heb = google_translate.translate_srt(
                     postfix_cleanup.strip_leaked_speaker_prefix('\n\n'.join(missing_blocks)),
                     source_lang)
+                if not heb:
+                    kodi.log('google fill failed: ' + _failure_note(), level='WARNING')
             except Exception as e:
                 kodi.log('google fill failed: {0}'.format(e), level='WARNING')
             filled = srt_blocks.parse_blocks(heb or '')
@@ -269,7 +282,7 @@ def google_translate_and_save(src_text, source_lang, translated, info,
     cache path `translated`. Marks it Google-translated (sidecar) so it is
     never pooled, applies the RTL punctuation fix, and returns the path (or
     None on failure)."""
-    heb = None
+    heb, kind = None, 'reply'
     try:
         from resources.lib.ai_translation.providers import google_translate
         # Google Translate has no cast/gender mechanism, so the 'MABEL:' speaker
@@ -278,11 +291,15 @@ def google_translate_and_save(src_text, source_lang, translated, info,
         # cache path (keyed by the prefix-kept source hash) still lines up.
         src_text = postfix_cleanup.strip_leaked_speaker_prefix(src_text)
         heb = google_translate.translate_srt(src_text, source_lang)
+        if not heb:
+            kind = google_translate.last_failure()[0] or 'reply'
+            kodi.log('google translate failed: ' + _failure_note(), level='WARNING')
     except Exception as e:
         kodi.log('google translate failed: {0}'.format(e),
                        level='WARNING')
     if not heb or not heb.strip():
-        kodi.notify('Google Translate נכשל — נסה שוב', time_ms=4000)
+        kodi.notify(kodi.localised(_FAILURE_WHY_IDS[kind]),
+                    title=kodi.localised(_FAILURE_TITLE_ID) or None, time_ms=6000)
         return None
     heb = postfix_cleanup.mend_line_breaks(heb)
     try:

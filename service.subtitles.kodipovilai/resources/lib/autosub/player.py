@@ -8,8 +8,8 @@ try:
     import xbmc
 except ImportError:
     xbmc = None
-from resources.lib.autosub import fast_lane, policy as autosub_policy
-from resources.lib.autosub.policy import AI_ROW_TYPES, CHECKED_HEADINGS, EMBEDDED_MISS_LINES, LOADED_HEADINGS, SYNC_CHECK_END_TOAST_MS, SYNC_CHECK_START_TOAST_MS, ask_ai_translation, banner_name, banner_text, wait_for_sync_check, ai_when_no_hebrew
+from resources.lib.autosub import embedded_retry, fast_lane, policy as autosub_policy
+from resources.lib.autosub.policy import AI_ROW_TYPES, CHECKED_HEADINGS, EMBEDDED_MISS_LINES, LOADED_HEADINGS, SYNC_CHECK_END_TOAST_MS, SYNC_CHECK_START_TOAST_MS, ask_ai_translation, banner_name, banner_text, sync_heading, wait_for_sync_check, ai_when_no_hebrew
 
 
 STATE = {'last_file': None, 'busy': False, 'player': None, 'snap_file': None,
@@ -293,6 +293,17 @@ def autosub_on_play():
         except Exception:
             pass
 
+        def _announce_retry():
+            # a corner toast, not the overlay: the wait can last a minute and a half
+            try:
+                if _eng_general is not None:
+                    _eng_general.show_msg = 'END'
+            except Exception:
+                pass
+            kodi.log('autosub: the embedded subtitle\'s index did not answer -- '
+                     'reading it once more when the film plays steadily')
+            kodi.notify(kodi.localised(32761), sound=False)
+
         def _final_overlay(msg, hold=5.0):
             """Show a final status line in the top overlay for ~hold seconds
             (DarkSubs shows its 'כתובית מוכנה' / 'אין כתוביות' line for ~5s
@@ -555,6 +566,9 @@ def autosub_on_play():
         _have_key = bool((settings.get_setting('api_key', '') or '').strip())
         _mode = (settings.get_setting('translation_mode', 'ai') or 'ai')
         _ai_ok = _mode != 'none'
+        # Google Translate needs no key; Gemini has nothing to translate with without one
+        _can_translate = _ai_ok and (_have_key or _mode == 'google')
+        _by = 'Google Translate' if _mode == 'google' else 'AI'
         _when = ai_when_no_hebrew(settings)
         _ai_offered = False      # an AI translation the user can pick instead
         _ai_answer = []          # the user's answer, once asked
@@ -569,7 +583,7 @@ def autosub_on_play():
         def _ai_allowed():
             if _when == 'auto':
                 return True
-            if _when == 'manual' or not (_have_key and _ai_ok):
+            if _when == 'manual' or not _can_translate:
                 return False
             if not _ai_answer:
                 if _eng_general is not None:
@@ -583,7 +597,7 @@ def autosub_on_play():
                         and _autosub_owns_player()):
                     try:
                         _eng_general.show_msg = (
-                            '[COLOR lightblue]מתרגם ב-AI[/COLOR]')
+                            '[COLOR lightblue]מתרגם ב-%s[/COLOR]' % _by)
                     except Exception:
                         pass
             return _ai_answer[0]
@@ -599,6 +613,7 @@ def autosub_on_play():
         chosen_from_cache = False
         # a source whose subtitle the fast lane already failed to apply is not tried again
         failed_sources = set(_lane.failed) if _lane is not None else set()
+        _emb_tried = None        # the video's own subtitle, picked and not applied
         _min_skipped = 0
         if _min_pct:
             he_list, _min_skipped = autosub_policy.filter_min(he_list, _min_pct)
@@ -685,6 +700,8 @@ def autosub_on_play():
                 path = None
             if not _autosub_owns_player():
                 return
+            if pl.get('type') == 'embedded_ai' and _emb_tried is None:
+                _emb_tried = c
             if is_embedded:
                 # resolve() switched the embedded stream and returns None -- that
                 # IS success for an embedded pick.
@@ -747,13 +764,13 @@ def autosub_on_play():
         # foreign sub (the highest-match English, which list_candidates already
         # orders first) to Hebrew on play, exactly like DarkSubs's auto_translate.
         # Gated so we NEVER spend quota when a ready Hebrew sub exists:
-        #   * a Gemini API key must be connected (nothing to translate with
-        #     otherwise), and
-        #   * the user hasn't opted out of AI (translation_mode != 'none').
+        #   * there is a translator: Gemini with a connected API key, or Google
+        #     Translate, which needs none, and
+        #   * the user hasn't opted out of translation (translation_mode != 'none').
         # (The legacy engine_force_translate toggle still forces it if set.)
         # 0.3.74: outside 'auto' the user's answer decides (asked once)
         if _when == 'auto':
-            _auto_ai = (_have_key and _ai_ok) or settings.get_bool(
+            _auto_ai = _can_translate or settings.get_bool(
                 'engine_force_translate', False)
         else:
             _auto_ai = False
@@ -788,7 +805,7 @@ def autosub_on_play():
                     if _eng_general is not None:
                         try:
                             _eng_general.show_msg = (
-                                '[COLOR lightblue]אין עברית — מתרגם ב-AI[/COLOR]')
+                                '[COLOR lightblue]אין עברית — מתרגם ב-%s[/COLOR]' % _by)
                         except Exception:
                             pass
                     try:
@@ -818,6 +835,34 @@ def autosub_on_play():
                             pass
                     break
 
+        # The video's own subtitle was the pick, its index did not answer (the
+        # player was still filling its buffer) and nothing else could be
+        # translated: read it once more when the film plays steadily.
+        if not applied and _emb_tried and _autosub_owns_player():
+            _link = _emb_tried.get('link') or ''
+            if (extraction.embedded_miss_since(_run_t0, _playback_file) == 'index_unread'
+                    and embedded_retry.wait_until_steady(
+                        _autosub_owns_player, on_start=_announce_retry)):
+                selection = _claim_candidate(_link)
+                if not selection:
+                    return
+                try:
+                    path = pipeline.resolve(_link, info, selection=selection)
+                except Exception:
+                    path = None
+                if not _autosub_owns_player():
+                    return
+                try:
+                    applied = bool(path and core_selection.apply_subtitle_file(
+                        path, selection=selection))
+                except Exception:
+                    applied = False
+                if applied:
+                    chosen_link = _link
+                    chosen_name = banner_name(link_codec.decode_link(_link) or {}, _emb_tried)
+                kodi.log('autosub: the second read of the embedded subtitle %s'
+                         % ('worked' if applied else 'gave nothing'))
+
         if not applied:
             if not _autosub_owns_player():
                 return
@@ -845,11 +890,11 @@ def autosub_on_play():
                 _final_overlay('[COLOR red]לא נמצאה כתובית עברית[/COLOR]\n'
                                '[COLOR lightblue]אף כתובית לא הגיעה להתאמה המינימלית '
                                '(%d) · אפשר לשנות בהגדרות[/COLOR]' % _min_pct, hold=6.0)
-            elif (_ai_offered and _when != 'auto' and _have_key and _ai_ok
+            elif (_ai_offered and _when != 'auto' and _can_translate
                     and _ai_answer[:1] != [True]):
                 # left to the user: say where the translation is
                 _final_overlay('[COLOR red]לא נמצאה כתובית עברית[/COLOR]\n'
-                               '[COLOR lightblue]תרגום AI זמין ברשימת הכתוביות[/COLOR]',
+                               '[COLOR lightblue]תרגום %s זמין ברשימת הכתוביות[/COLOR]' % _by,
                                hold=5.0)
             else:
                 _final_overlay('[COLOR red]לא נמצאה כתובית עברית[/COLOR]', hold=4.0)
@@ -874,10 +919,10 @@ def autosub_on_play():
         # the current selection actually has that verdict; the later worker
         # may still replace it with a proven alternative.
         try:
-            _sync_state = (core_selection.get_subtitle_sync_status(
-                chosen_link) or {}).get('state')
+            _sync_record = core_selection.get_subtitle_sync_status(chosen_link) or {}
         except Exception:
-            _sync_state = ''
+            _sync_record = {}
+        _sync_state = _sync_record.get('state')
         def _status_line(heading):
             # the heading, the subtitle's name (a cache hit shows it like a fresh download), and one line with the
             # match percentage and the cache note (autosub/policy.banner_text)
@@ -887,7 +932,7 @@ def autosub_on_play():
             # the subtitle is on screen and its timing needs no check: a
             # two-second note, not the usual five
             _final_overlay(_status_line(
-                LOADED_HEADINGS.get(_sync_state, 'כתובית נטענה')), hold=2.0)
+                sync_heading(LOADED_HEADINGS, _sync_record)), hold=2.0)
             return
         # The check is still running, and a subtitle made for another cut can
         # be seconds off until its fix arrives.  The top overlay used to stay
@@ -934,7 +979,11 @@ def autosub_on_play():
         if _end_state == 'fixed':
             return          # SubSync's own toast carries the result
         if _end_state:
-            kodi.notify(CHECKED_HEADINGS[_end_state],
+            try:
+                _sync_record = core_selection.get_subtitle_sync_status(chosen_link) or {}
+            except Exception:
+                _sync_record = {}
+            kodi.notify(sync_heading(CHECKED_HEADINGS, dict(_sync_record, state=_end_state)),
                         time_ms=SYNC_CHECK_END_TOAST_MS, sound=False)
     except Exception as e:
         try:

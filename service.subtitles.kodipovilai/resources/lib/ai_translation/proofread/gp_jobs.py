@@ -141,7 +141,7 @@ class _GpLaterGone(Exception):
 
 
 def gp_later_tick(should_cancel=None):
-    """The service's turn: asks gemini-3.7-flash again for one queued
+    """The service's turn: asks a proofread model again for one queued
     proofread when one is due (gp_later's pacing). The corrected file replaces
     the translation where it is kept (and its copies), with their markers, and
     goes to the pool when sharing is on. Returns what happened, in a word (''
@@ -154,7 +154,7 @@ def gp_later_tick(should_cancel=None):
         today = _gp_later_today()
         api_key = (settings.get_setting('api_key', '') or '').strip()
         ready = bool(settings.get_bool('gender_proofread', True) and api_key
-                     and gp_models_left())
+                     and (gp_models_left() or gp_models_left(True)))
         now = time.time()
         dropped = []
 
@@ -188,9 +188,9 @@ def gp_later_tick(should_cancel=None):
         if (share and pool_contribute is not None and pool_client.use_enabled()
                 and pool_variant_proofread(info, share['hash'])):
             drop = 'pooled'     # the next open from the list takes theirs
-        # its one model out of today's quota while another has some: it
-        # waits its turn again and the queue's other entries are not held up
-        wait = hebrew and not drop and not gp_models_left(True)
+        # its models out of today's quota while the other kind's have some:
+        # it waits its turn again and the queue's other entries are not held up
+        wait = not drop and not gp_models_left(hebrew)
 
         # 3. under the lock: dropped, or claimed -- the request counts now
         def settle(state):
@@ -310,7 +310,7 @@ def proofread_later(link, selection):
             return
         if not (settings.get_bool('gender_proofread', True)
                 and (settings.get_setting('api_key', '') or '').strip()
-                and gp_models_left()):
+                and (gp_models_left() or gp_models_left(True))):
             return
         source_id = ''
         if kind == 'pool':

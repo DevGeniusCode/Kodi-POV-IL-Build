@@ -152,6 +152,9 @@ class Source(object):
         self._pref = _PartStore()     # offset -> bytes fetched ahead (prefetch)
         self._multi_hold = 0.0        # no batched request before this (busy)
         self.total = 0
+        # What the last HTTP read was answered ("HTTP 206", an exception's name...): for the log line of an index that
+        # did not answer.
+        self.last_answer = ''
         # Every counter above is now touched by several fetch threads, and the
         # pace gate below decides ONE schedule for all of them, so both live
         # under this lock. It is held only around arithmetic -- never across a
@@ -974,6 +977,7 @@ class Source(object):
             # the same rate as when this was serial. What concurrency removes is
             # only the round trip we used to pay AFTER the gap, in series.
             if self._gate_wait(_pace):
+                self.last_answer = 'stood aside for the player'
                 self.tripped = True
                 return b''
         sess = self._take_session()
@@ -987,6 +991,7 @@ class Source(object):
             if getattr(self, '_abort_cb', None) is not None:
                 try:
                     if self._abort_cb():
+                        self.last_answer = 'stood aside for the player'
                         self.tripped = True
                         return b''
                 except Exception:
@@ -999,6 +1004,7 @@ class Source(object):
                     'Range': 'bytes={0}-{1}'.format(offset, offset + size - 1),
                     'User-Agent': UA}, timeout=HTTP_TIMEOUT, stream=True)
                 code = r.status_code
+                self.last_answer = 'HTTP %s' % code
                 if code == 429 or code >= 500:
                     saw_429 = True
                     ra = r.headers.get('Retry-After')
@@ -1105,6 +1111,7 @@ class Source(object):
                         return b''
                     continue
                 if code == 200 and offset > 0:
+                    self.last_answer = 'HTTP 200 for a range'
                     return b''
                 # Full-body fill-loop: a single r.raw.read(size) short-reads on a
                 # urllib3 stream (returned 2 cues/1568 in the field); read until
@@ -1167,7 +1174,8 @@ class Source(object):
                     except Exception:
                         pass
                 return data
-            except Exception:
+            except Exception as e:
+                self.last_answer = type(e).__name__
                 return b''
             finally:
                 if r is not None:

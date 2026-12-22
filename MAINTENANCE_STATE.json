@@ -4,16 +4,18 @@
     "repo_path": "C:\\Users\\User\\Documents\\GitHub\\Kodi-POV-IL",
     "mode": "decoupled_read_only_feature_scouting",
     "primary_focus": "service.subtitles.kodipovilai: subtitles and AI engine (models, prompts, chunking, gender reference / proofreading, sync, embedded extraction, providers, pool, chooser UX)",
-    "last_reviewed_commit": "e0fab511e60837bdabf42c26257b5caba0c2fb5a",
-    "last_reviewed_commit_date": "2026-11-19T01:16:07+02:00",
-    "last_reviewed_commit_subject": "Publish update 790: trailers no longer stall, translated trailers from YouTube, LG trailers, ratings on the first title, tap keeps the tab",
+    "last_reviewed_commit": "bba42a5af4d68c80b96c557e156577a344721994",
+    "last_reviewed_commit_date": "2026-12-22T11:50:56+00:00",
+    "last_reviewed_commit_subject": "chore(manifest): update addon manifest [skip ci]",
     "permanently_skipped": [
       "DarkSubs / All_Subs integration and patchers",
       "Telegram subtitles source",
       "Monolithic build zips",
       "Host repairs inside the subtitle add-on (they belong to the Wizard)",
-      "Onyx 1.0.10-1.0.20 features (rating sites, home trailers, hub tab, player redesign)"
-    ]
+      "Onyx 1.0.10-1.0.20 features (rating sites, home trailers, hub tab, player redesign)",
+      "Trailers, Telegram, telemetry and the Onyx timing panel (#19, 2026-12-22)"
+    ],
+    "backlog_file": "MAINTENANCE_BACKLOG.md"
   },
   "reference_addons": {
     "folder": "_reference_addons",
@@ -141,6 +143,7 @@
       "pov_movie_networks_providers_fix": "c5e508ab8caa",
       "pov_next_episode_constructor": "321a55084aae",
       "pov_next_episode_widget_budget": "28daa3b646f4",
+      "pov_periodic_bookmark": "bdb6c86ead57",
       "pov_persistent_continue_exclusions": "f0ffdd44d8bd",
       "pov_play_guard": "c2b215f5e14f",
       "pov_play_guard_end": "c2b215f5e14f",
@@ -226,6 +229,161 @@
         "P3: AF3 branded login picker",
         "P4: obsolete comet / torz / max_threads values in the baked POV settings",
         "N1: POV saved lists and widget budget are inert (resources.libs not importable inside POV)"
+      ],
+      "kodi_tested": false
+    },
+    {
+      "date": "2026-12-23",
+      "tracks": [
+        "track1",
+        "track2"
+      ],
+      "reference_versions": {
+        "plugin.video.idanplus": "4.0.6",
+        "plugin.video.pov": "6.12.12",
+        "plugin.video.umbrella": "6.8.04",
+        "script.skinvariables": "2.3.2",
+        "skin.arctic.fuse.3": "3.5.2"
+      },
+      "track1_result": "0 FAIL, 9 WARN (8 known, 1 for the new patch pov_periodic_bookmark)",
+      "upstream_range": "e0fab511e60837bdabf42c26257b5caba0c2fb5a..bba42a5af4d68c80b96c557e156577a344721994",
+      "ported": [
+        {
+          "item": "#1",
+          "feature": "Second line of CR LF cues in embedded MKV tracks",
+          "upstream_commit": "da37dcfd",
+          "our_version": "subtitles 0.3.117"
+        },
+        {
+          "item": "#2",
+          "feature": "Previous video's subtitle is no longer current in the next one",
+          "upstream_commit": "4ab9ff31",
+          "our_version": "subtitles 0.3.117"
+        },
+        {
+          "item": "#3",
+          "feature": "A short leading run before 0:00 no longer refuses the whole subtitle",
+          "upstream_commit": "94561795",
+          "our_version": "subtitles 0.3.117"
+        },
+        {
+          "item": "#4",
+          "feature": "Mixed-source packs, source read from the technical tags",
+          "upstream_commit": "d8091743",
+          "our_version": "subtitles 0.3.117"
+        },
+        {
+          "item": "#5",
+          "feature": "Auto-sub in Google mode without a Gemini key",
+          "upstream_commit": "19199d31",
+          "our_version": "subtitles 0.3.117"
+        },
+        {
+          "item": "#6",
+          "feature": "A human subtitle that agrees with a proven one is kept",
+          "upstream_commit": "bac8acae",
+          "our_version": "subtitles 0.3.117"
+        },
+        {
+          "item": "#7",
+          "feature": "Google Translate says why it failed",
+          "upstream_commit": "1a320307 (part 1)",
+          "our_version": "subtitles 0.3.117"
+        },
+        {
+          "item": "#8",
+          "feature": "A queued job file that cannot be deleted runs once per write",
+          "upstream_commit": "f5baf2dc",
+          "our_version": "subtitles 0.3.117"
+        },
+        {
+          "item": "#10",
+          "feature": "Gender proofread: 3.8 Flash, then Helium; own model excluded; model setting",
+          "upstream_commit": "f5baf2dc, d48f55e8",
+          "our_version": "subtitles 0.3.117"
+        },
+        {
+          "item": "#12",
+          "feature": "Gender proofread sees the aligned Arabic line",
+          "upstream_commit": "d48f55e8",
+          "our_version": "subtitles 0.3.117"
+        },
+        {
+          "item": "#13",
+          "feature": "index_unread: external fallback and one retry",
+          "upstream_commit": "51e8dbc0",
+          "our_version": "subtitles 0.3.117"
+        },
+        {
+          "item": "#14",
+          "feature": "Pool copies cut by #1 are left out",
+          "upstream_commit": "cf5d4444",
+          "our_version": "subtitles 0.3.117"
+        },
+        {
+          "item": "#15",
+          "feature": "S01E01-E02 counts as both episodes (parser only)",
+          "upstream_commit": "b4acd185",
+          "our_version": "subtitles 0.3.117"
+        },
+        {
+          "item": "#16",
+          "feature": "\"Not verified\" says why",
+          "upstream_commit": "062b7f09",
+          "our_version": "subtitles 0.3.117"
+        },
+        {
+          "item": "#17",
+          "feature": "Settings handle refreshed at the start of a plugin action (the rest is in the backlog)",
+          "upstream_commit": "d48f55e8",
+          "our_version": "subtitles 0.3.117"
+        },
+        {
+          "item": "#21",
+          "feature": "Trakt pair compared as token + refresh token + expiry",
+          "upstream_commit": "625f37fe",
+          "our_version": "Wizard 0.5.17"
+        },
+        {
+          "item": "#22",
+          "feature": "Play guard mark cleared when a request ends",
+          "upstream_commit": "832fd72d",
+          "our_version": "Wizard 0.5.17"
+        },
+        {
+          "item": "#24",
+          "feature": "Posted logs are masked",
+          "upstream_commit": "26f2dee3",
+          "our_version": "Wizard 0.5.17"
+        },
+        {
+          "item": "#25",
+          "feature": "FENtastic jump lists, broken conditions, no pictures from other websites",
+          "upstream_commit": "2cd0ee5c",
+          "our_version": "skin.fentastic 1.0.43"
+        },
+        {
+          "item": "#26",
+          "feature": "Resume point saved every minute, on the device only",
+          "upstream_commit": "8dd5d7d7",
+          "our_version": "Wizard 0.5.17"
+        },
+        {
+          "item": "#27",
+          "feature": "curllowspeedtime 5",
+          "upstream_commit": "cf78a437",
+          "our_version": "config 2.0.22"
+        }
+      ],
+      "skipped": [
+        "#11: second Google Translate endpoint",
+        "#18: ntfy.sh phone pairing (the local private pairing stays)",
+        "#19: trailers, Telegram, telemetry, Onyx timing panel (permanent)",
+        "#23: Idan Plus Keshet 12 Akamai order",
+        "#28: HDR subtitle luminance (stays 40%)"
+      ],
+      "deferred": [
+        "See MAINTENANCE_BACKLOG.md: #9 (viewer subtitle delay), #20 (Account Manager gone upstream, URGENT), N1, P2, P3, P4, the rest of #17, S1"
       ],
       "kodi_tested": false
     }

@@ -1118,7 +1118,7 @@
 	<include content="_FixOsdFlags">
 		<param name="left">Padxy10</param>
 		<param name="label2">$VAR[_FixaudiolangugeOsd]</param>
-		<param name="texture">https://www.iconsdb.com/icons/preview/white/speaker-xxl.png</param>
+		<param name="texture">dialogs/volume/volume.png</param>
 		<param name="visible">true</param>
 	</include>
 	<include content="_FixOsdFlags">

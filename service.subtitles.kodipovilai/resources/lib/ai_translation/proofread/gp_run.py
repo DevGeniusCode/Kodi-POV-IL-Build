@@ -95,9 +95,8 @@ def _gp_why(report, fails, stopped):
 # gemini-3.7-flash, all but one refused with 503, then QuotaExceeded), so the
 # rounds cost no more than the one round they replace: the job asks every
 # model once, then one model a round (in turn from the last, skipping one out
-# of today's quota), _GP_BUSY_ROUNDS times -- six requests at most; four with
-# 0.3.75's one model, five with 0.3.79's two (gemini-4-hydrogen, then
-# gemini-3.7-flash). Still no answer: the service asks
+# of today's quota), _GP_BUSY_ROUNDS times -- five requests at most with two
+# models, four with one. Still no answer: the service asks
 # again later (gp_later), one request at a time.
 _GP_BUSY_WAIT = 120
 _GP_BUSY_WAIT_MAX = 480
@@ -105,15 +104,23 @@ _GP_BUSY_ROUNDS = 3
 _GP_JOB_BUDGET = 1800
 
 
+def _arabic_rows(blocks, arabic):
+    """{position from 1: Arabic line} for the blocks whose start time, met once, has a line in `arabic`."""
+    starts = [srt_blocks.block_start(b) for b in blocks] if arabic else []
+    return {n: arabic[start] for n, start in enumerate(starts, 1)
+            if start in arabic and starts.count(start) == 1}
+
+
 def run_gender_proofread(blocks, src_text, api_key, model, cast, stopped,
-                          background=False, rounds=True, hebrew_ref=False):
+                          background=False, rounds=True, hebrew_ref=False, arabic=None):
     """(blocks with gender_proofread's corrections applied, report). The
     blocks come back as they are when no model answers. `src_text` is the
     prepared source the blocks were translated from; `model` the translator's
     (the usage counter holds that one only). `background`: nothing waits for
     it (_GP_BUSY_WAIT). `rounds` False: one request a model, no busy rounds
     (gp_later's ask again). `hebrew_ref`: the translation was made with a
-    Hebrew gender reference (_gp_models). Never raises."""
+    Hebrew gender reference (_gp_models). `arabic`: {start ms: the aligned
+    line of an Arabic reference}. Never raises."""
     report = {}
     try:
         from resources.lib.ai_translation.proofread import gender_proofread
@@ -195,9 +202,10 @@ def run_gender_proofread(blocks, src_text, api_key, model, cast, stopped,
                   for c in (cast or []) if isinstance(c, dict)
                   and (c.get('character') or c.get('name'))
                   and c.get('gender') in ('female', 'male')]
+        _hints = _arabic_rows(blocks, arabic)
         new_texts, report = gender_proofread.proofread(
             sources, texts, _request, models=_models,
-            cast=people, cancelled=stopped)
+            cast=people, cancelled=stopped, arabic=_hints)
         _wait, _rounds = _GP_BUSY_WAIT, 1
         _turn = list(reversed(_models))
         while (background and rounds and _rounds <= _GP_BUSY_ROUNDS
@@ -223,7 +231,7 @@ def run_gender_proofread(blocks, src_text, api_key, model, cast, stopped,
             _rounds += 1
             new_texts, report = gender_proofread.proofread(
                 sources, texts, _request, models=(_model,), cast=people,
-                cancelled=stopped)
+                cancelled=stopped, arabic=_hints)
             _wait = min(_wait * 2, _GP_BUSY_WAIT_MAX)
         report['rounds'] = _rounds
         report['asked'] = _asked[0]
@@ -384,7 +392,7 @@ def proofread_opened(path, source_text, source_id, release, progressive_cb,
         # next open; a reply of no use: a week
         gp_settle((marker,), report, stopped)
         if not report.get('model'):
-            # 3.7 busy, out of today's quota, or the viewer moved on: the
+            # models busy, out of today's quota, or the viewer moved on: the
             # service asks again later
             gp_later_add(report, path, source_text, info, share=later,
                           marker=marker)

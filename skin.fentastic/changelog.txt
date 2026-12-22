@@ -1,3 +1,9 @@
+1.0.43
+- Jump lists of the Netflix and "pretty" player styles: "1 דקה" jumps 1 minute (was 2), "60 דקות" 60 (was 80), "80 דקות" 80 (did nothing: sseek is not a Kodi command). "הרצה" in the rewind list rewinds (it ran forward).
+- "שנה נגן" in the player menu and Quick Settings goes through all four styles; it never reached the fourth and stood still on it.
+- Conditions with a missing bracket: the extended-info window (rating, length, show name, status, trailer button, clear art), the first press of the info background strength, the focus colour of the view-type lock, the season / chapter line of the advanced player.
+- No picture is fetched from another website: 30 icon references (iconsdb.com) and one background (ibb.co) now use the skin's own files. Genre icons and all other custom artwork are unchanged.
+
 1.0.42
 - Home power button (DialogButtonMenu.xml): only Kodi-level exit and maintenance now: Exit Kodi, Reload skin, Toggle debug log, and the CoreELEC reboot to Android TV (still gated on /usr/sbin/rebootfromnand). Every item runs Dialog.Close(shutdownmenu,true) first, so the menu never stays open behind the next window. The settings items and the dead hidden "Update Kodi version" entry are gone; no OS shutdown / reboot / suspend items on purpose (the platform handles them).
 - Home settings button opens a new Quick Settings dialog (Custom_1136_QuickSettings.xml, same look as the search dialog): subtitles and Gemini settings, connect accounts (Account Manager's main screen, installed through the Wizard route if missing), change player (stays open and shows the current player), POV settings, clear POV cache (RunPlugin), skin settings, switch skin, and all Kodi settings last. ButtonMenuList gained an optional right-hand Label2.

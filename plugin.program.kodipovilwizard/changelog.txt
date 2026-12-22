@@ -1,3 +1,9 @@
+0.5.17
+- POV keeps the place in a film or episode while it plays (new patch pov_periodic_bookmark): once a minute, on this device only, between 5% and 80%, not while paused. After a crash or a power cut the title is still in "continue watching". Nothing extra is sent to Trakt or MDBList.
+- Send log: tokens, keys, stream links, IP addresses and e-mail addresses are masked before the log is posted (new common/log_privacy.py). The player's own lines, versions and host names stay. The old "user:password@" rule could swallow a whole line; it now matches only a real one.
+- Trakt between POV and Umbrella: the pair counts as unchanged only when the token, the refresh token and the expiry all match; a refresh token alone that differed was never repaired.
+- POV play guard: the mark is cleared as soon as a request ends, so choosing another title right after "no results" or a cancel is not dropped; the notice fits films too ("הבחירה הקודמת כבר נטענת...").
+
 0.5.16
 - POV 6.12.12 compatibility (patches now target this version only; on POV 6.11.x the affected features stop until POV updates). Fixed: next episode, in-progress episodes and shows, local favorites and the merged "My Movies / My Shows" lists (new row shapes; some came back empty with no error); hide-from-continue-watching and mark-season menus (renamed routes); the season picker; MDBList newest-first personal lists and pagination (request parameters); Trakt re-auth; IL release dates (moved to build_movie_meta); the widget-budget anchors. The hidden-show filter now runs before the widget budget. Unused merge_collection_to_watchlist removed. Tested offline only, not in Kodi.
 

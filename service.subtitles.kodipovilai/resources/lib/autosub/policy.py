@@ -23,6 +23,18 @@ CHECKED_HEADINGS = {
     'fixed': 'כתובית סונכרנה אוטומטית',
     'unverified': 'כתובית נטענה · הסנכרון לא אומת',
 }
+
+
+def sync_heading(table, record):
+    """The heading of a timing record ({'state', 'label'}, core.selection.get_subtitle_sync_status) from LOADED_HEADINGS
+    or CHECKED_HEADINGS; one that is not verified says why (the record's label). Pure."""
+    record = record or {}
+    state = record.get('state') or ''
+    if state == 'unverified' and record.get('label'):
+        return 'כתובית נטענה · ' + record['label']
+    return table.get(state, 'כתובית נטענה')
+
+
 # What the overlay says when the pick was the video's own subtitle and it gave
 # nothing (translate.embedded_miss_since: the extractor's reason).
 EMBEDDED_MISS_LINES = {
@@ -32,6 +44,7 @@ EMBEDDED_MISS_LINES = {
                'ואין כתובית אחרת לתרגם',
     'not_mkv': 'את הכתובית המובנית בקובץ מהסוג הזה עוד אי אפשר לקרוא\n'
                'ואין כתובית אחרת לתרגם',
+    # also 'index_unread', after its second read (embedded_retry)
     '': 'הקריאה של הכתובית המובנית לא הושלמה\n'
         'אפשר לבחור אותה שוב מרשימת הכתוביות',
 }

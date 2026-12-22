@@ -685,8 +685,11 @@ def _ai_context(info):
             playing = ''
         miss = extraction.embedded_miss_for(playing)
         if miss is not None:
-            ctx.update(embedded_miss=True, embedded_miss_why=_EMBEDDED_MISS_WHY.get(
-                miss, 'אי אפשר היה לקרוא את הכתובית המובנית'))
+            why = _EMBEDDED_MISS_WHY.get(miss) or 'אי אפשר היה לקרוא את הכתובית המובנית'
+            if miss == 'index_unread':
+                from resources.lib.core import kodi
+                why = kodi.localised(32760) or why
+            ctx.update(embedded_miss=True, embedded_miss_why=why)
         return ctx
     except Exception as e:
         _log('ai context unavailable: {0}'.format(e), level='DEBUG')

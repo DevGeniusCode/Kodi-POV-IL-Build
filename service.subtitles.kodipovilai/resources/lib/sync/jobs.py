@@ -336,6 +336,31 @@ def _tournament_candidate_text(info, link, cache_only=False):
     return '', payload
 
 
+def _agrees_with_proven(shown_text, proven_text, verdict):
+    """The verdict that the subtitle on screen runs on the timeline of an alternate just proven for this cut (`verdict`,
+    its map applied first), or None. Such agreement proves the one on screen too."""
+    if not shown_text.strip():
+        return None
+    try:
+        if verdict.get('status') == common.STATUS_FIXABLE:
+            proven_text = retime.apply_verdict(proven_text, verdict)
+        agreement = verify.verify(proven_text, shown_text)
+    except Exception:
+        return None
+    return agreement if agreement.get('status') == common.STATUS_CONFIRMED else None
+
+
+def _shown_human_text(job, link):
+    """The text of the job's subtitle when it is a human Hebrew one, else ''."""
+    if not is_human_hebrew_candidate(decode_link_safe(link) or {}):
+        return ''
+    try:
+        with open(job.get('path') or '', 'r', encoding='utf-8', errors='replace') as f:
+            return f.read()
+    except OSError:
+        return ''
+
+
 def apply_verified_human_fallback(job, cache_only=False, reference=None):
     """Find and apply the first alternate human row proven for this cut.
 
@@ -350,6 +375,11 @@ def apply_verified_human_fallback(job, cache_only=False, reference=None):
     timeline -- for files that carry no subtitle track (most small MP4/AVI/
     HDTV encodes). A rescued (low-onset) shift is not enough there: it would
     need a second independent reference, so such rows are skipped.
+
+    A human subtitle on screen whose timing agrees with the first proven row
+    is proven by it and stays: False is returned and job['kept_by'] names that
+    row (kept_verdict). A field case swapped the exact release's subtitle for a
+    49% one that, once shifted, ran within 0.3 s of it.
     """
     from resources.lib.sync.service import log
     links = [str(link) for link in (job.get('fallback_links') or []) if link]
@@ -373,6 +403,7 @@ def apply_verified_human_fallback(job, cache_only=False, reference=None):
             cut_signature = ''
     playing = job.get('playing') or ''
     old_link = core_selection.get_current_subtitle() or ''
+    shown_text = _shown_human_text(job, old_link)
     attempted = 0
     seen_text = set()
     rejected_timing = job.setdefault('_rejected_timing', set())
@@ -445,6 +476,12 @@ def apply_verified_human_fallback(job, cache_only=False, reference=None):
         # repeats against the already-cached media profile.
         if cut_signature:
             store_verdict(cache_key(text, playing, cut_signature), verdict)
+        agreement = _agrees_with_proven(shown_text, text, verdict)
+        if agreement:
+            log('autosub tournament: the subtitle on screen agrees with %r, '
+                 'proven vs %s (%s): kept' % (rel, label, agreement.get('diag')))
+            job['kept_by'] = rel
+            return False
         fallback_selection = {}
         try:
             # Candidate retrieval/analysis can take seconds.  Re-check the old
@@ -770,7 +807,7 @@ def _run_file_only_job(job, info, playing, path, job_selection):
                            'reason': 'file_timeline_conflict',
                            'diag': envelope_diag(check)}
                 if job_matches_current(job):
-                    publish_selection_status('unverified', 'local',
+                    publish_selection_status('unverified', 'conflict',
                                               selection=job_selection)
         else:
             log('trusted file check: playing file has no subtitle timeline; '
@@ -806,6 +843,8 @@ def _run_file_only_job(job, info, playing, path, job_selection):
         # already-discovered Hebrew row was PROVEN against this exact file.
         log('trusted row unproven by the file; proven alternate selected')
         return
+    if job.get('kept_by') and job_matches_current(job):
+        publish_selection_status('confirmed', 'local', selection=job_selection)
     if job_matches_current(job):
         record_delivery(info, playing, exact_key, 1.0, 0.0,
                          cut_signature=cut_signature,
@@ -884,6 +923,10 @@ def run_deep_job(job):
                 else:
                     if apply_verified_human_fallback(job):
                         return
+                    if job.get('kept_by'):
+                        publish_selection_status(
+                            'confirmed', 'local', selection=job_selection)
+                        return
                     if _apply_proven_pool_fallback(job):
                         return
                     publish_selection_status(
@@ -931,7 +974,8 @@ def run_deep_job(job):
             if (verdict.get('status') in (
                     STATUS_UNKNOWN, STATUS_NO_ORACLE)
                     and (apply_verified_human_fallback(job)
-                         or _apply_proven_pool_fallback(job))):
+                         or (not job.get('kept_by')
+                             and _apply_proven_pool_fallback(job)))):
                     return
             # The original subtitle is still on screen.  Refresh only its exact
             # cut identity (not an unapplied proposed shift), so any later manual
@@ -942,10 +986,12 @@ def run_deep_job(job):
                              cut_signature=(
                                  verdict.get('cut_signature') or ''),
                              selection=job_selection)
-            final_state = ('confirmed' if verdict.get('status')
-                           == common.STATUS_CONFIRMED else 'unverified')
+            final_state = ('confirmed' if job.get('kept_by') or verdict.get(
+                'status') == common.STATUS_CONFIRMED else 'unverified')
+            source = ('conflict' if final_state == 'unverified' and verdict.get(
+                'reason') == 'file_timeline_conflict' else 'local')
             if publish_selection_status(
-                    final_state, 'local', selection=job_selection):
+                    final_state, source, selection=job_selection):
                 log('status for current subtitle: {0} (local)'.format(
                     final_state))
         # Announce ONLY an actual in-place swap the user can see. A verdict

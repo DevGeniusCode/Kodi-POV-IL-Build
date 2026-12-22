@@ -13,6 +13,7 @@ except ImportError:
     # Allow `python -m default --action=search` for local debug.
     xbmc = xbmcgui = xbmcplugin = xbmcvfs = None
 from resources.lib.ai_translation.background import handle_bg_translate_picker, handle_translate_file
+from resources.lib.core import addon as core_addon
 from resources.lib.delivery.kodi_player import handle_download
 from resources.lib.entry.actions import handle_cancel_translation, handle_choose_subs, handle_he_avail, handle_unsync
 from resources.lib.ui.dialogs import safe_log
@@ -91,6 +92,7 @@ def main():
         safe_log('default.py invoked outside Kodi -- nothing to do',
                   level='WARNING')
         return
+    core_addon.refresh()
 
     try:
         handle = int(sys.argv[1]) if len(sys.argv) > 1 else -1

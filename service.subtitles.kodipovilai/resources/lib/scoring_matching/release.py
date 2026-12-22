@@ -168,6 +168,9 @@ _DISC_TAGS = frozenset({'bluray', 'remux', 'bd25', 'bd50', 'bd66', 'bd100', 'hdd
 # 'Blu-ray' / 'Blu.Ray' / 'Full.HD' normalise to two tokens: read them as the one tag they are.
 _SPLIT_TAGS = {('blu', 'ray'): 'bluray', ('full', 'hd'): 'fullhd'}
 _EPISODE_RE = re.compile(r'^s\d{1,2}e\d{1,3}$')
+_SEASON_MARK_RE = re.compile(r'^s\d{1,2}(?:e\d{1,3})?$')
+# Source classes that one pack can mix ("...1080p.WEB-DL.Bluray...-Mixed").
+_MIXABLE = frozenset({'bluray', 'web', 'hdtv', 'dvd'})
 _YEAR_RE = re.compile(r'^(?:19|20)\d{2}$')
 
 # MEMOISED BECAUSE THE CALLER'S SHAPE IS QUADRATIC AND CANNOT EASILY STOP
@@ -461,23 +464,51 @@ def _merge_split_tags(toks):
     return tuple(out)
 
 
+def _has_source(toks):
+    return any(t in cls_tokens for t in toks for _cls, cls_tokens in SOURCE_SETS)
+
+
+def _tag_region(toks):
+    """The technical tags of a name, when they hold a source word; else None (the whole name is read, as before).
+
+    They are what follows the resolution when a source is there ("Show.S02E05.A.Tangled.Web.1080p.BluRay": the episode
+    title's "Web" is no tag). Otherwise they start at the first source word after a year or a season, or at the resolution
+    ("Show.S01E01.AMZN.WEB-DL.1080p")."""
+    res = next((i for i, t in enumerate(toks) if _RES_RE.fullmatch(t)), None)
+    if res is not None and _has_source(toks[res:]):
+        return toks[res:]
+    marked = False
+    for i, t in enumerate(toks):
+        if marked and _has_source((t,)):
+            return toks[i:]
+        if _YEAR_RE.fullmatch(t) or _SEASON_MARK_RE.fullmatch(t):
+            marked = True
+    return None
+
+
 def _parse(name):
     toks = _merge_split_tags(_toks(name))
     tokset = set(toks)
     out = {'resolution': '', 'source': '', 'group': '', 'codec': '',
-           'edition': '', 'proper': False, 'service': '', 'source_tags': ()}
+           'edition': '', 'proper': False, 'service': '', 'source_tags': (),
+           'mixed': False}
 
     m = _RES_RE.search(normalize(name))
     if m:
         r = re.sub(r'[ ._-]', '', m.group(1).lower())
         out['resolution'] = _RES_MAP.get(r, r if r.endswith('p') else '')
 
-    for cls, cls_tokens in SOURCE_SETS:
-        if tokset & cls_tokens:
-            out['source'] = cls
-            out['source_tags'] = tuple(sorted(
-                {_SOURCE_TAG_CANON.get(t, t) for t in tokset & cls_tokens}))
-            break
+    # The source comes from the technical tags when the name has them, so a title word ("The.Web.S01E02.1080p.HDTV") is no
+    # source. Two classes there are a pack of mixed sources ("Show.S01-S09.1080p.WEB-DL.Bluray...-Mixed"): the source of
+    # any one episode is UNKNOWN, never the class that happens to be listed first ('mixed' says why it is empty).
+    region = _tag_region(toks)
+    scan = tokset if region is None else frozenset(region)
+    found = [(cls, scan & cls_tokens) for cls, cls_tokens in SOURCE_SETS if scan & cls_tokens]
+    out['mixed'] = region is not None and sum(cls in _MIXABLE for cls, _tags in found) > 1
+    if found and not out['mixed']:
+        cls, tags = found[0]
+        out['source'] = cls
+        out['source_tags'] = tuple(sorted({_SOURCE_TAG_CANON.get(t, t) for t in tags}))
     # 'web' + 'dl'/'rip' appear as separate tokens after normalization;
     # the plain 'web' token above already catches them.
 
@@ -763,6 +794,15 @@ def _score(video_name, sub_name, floor=0, video_ep=''):
         return pct, TIER_CROSS, [
             'frame rate mismatch ({0} vs {1} fps)'.format(v_fps, s_fps)]
 
+    # A pack of mixed sources against a name of one source: either could be the episode's, so the words decide and nothing
+    # else. Never the trust of a shared group: groups release BluRay and WEB alike, and that tier skips the timing check.
+    if (v['mixed'] and s['source']) or (s['mixed'] and v['source']):
+        if floor >= _CEIL_FUZZY:
+            return None
+        if ratio < 0:
+            ratio = _token_ratio(vt, st)
+        return min(int(10 + ratio * 55), 79), TIER_FUZZY, ['pack of mixed sources']
+
     same_source = bool(v['source'] and s['source'])  # equal if both set here
     same_group = bool(v['group'] and s['group']
                       and group_key(v['group']) == group_key(s['group']))
@@ -972,4 +1012,5 @@ def best(video_name, sub_names):
 # against it are meaningless -- and it must never anchor a timing oracle (S2).
 def is_synthetic(name):
     p = parse(name)
-    return not p['group'] and not p['source']
+    # (a pack of mixed sources has no single source, but it is a real release)
+    return not p['group'] and not p['source'] and not p['mixed']

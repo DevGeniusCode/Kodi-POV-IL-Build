@@ -23,7 +23,7 @@ except ImportError:
     xbmcaddon = None
     xbmcvfs = None
     xbmcgui = None
-from resources.lib.core.kodi import home_window, notify
+from resources.lib.core.kodi import home_window, localised, notify
 from resources.lib.core.video_context import current_video_info
 
 
@@ -31,6 +31,10 @@ _CURRENT_SUB_PROP = 'moransubs.current_sub'
 _CURRENT_SUB_ID_PROP = 'moransubs.current_sub_id'
 _CURRENT_SUB_STATUS_PROP = 'moransubs.current_subsync_status'
 _CURRENT_SUB_TOKEN_PROP = 'moransubs.current_sub_token'
+# The playing object the current subtitle was picked on (an opaque digest).  These properties live for the whole Kodi
+# session, and an AI translation of the built-in English track has the same row in every video: without this the previous
+# video's pick was "current" in the next one, went first in its list and the automatic subtitle took it over real Hebrew.
+_CURRENT_SUB_STREAM_PROP = 'moransubs.current_sub_stream'
 _CURRENT_SUB_FIX_READY_PROP = 'moransubs.current_subsync_fix_ready'
 _CURRENT_SUB_DELIVERY_PROP = 'moransubs.current_subsync_delivery'
 # The applied auto-sync, for the chooser and the skins (Window(Home).Property): ``subs.sync.offset`` is the
@@ -50,6 +54,24 @@ _SUBTITLE_SYNC_LABELS = {
     'fixed': 'סונכרנה אוטומטית',
     'unverified': 'התזמון טרם אומת',
 }
+# Why a subtitle is "not verified", by its record's source: the check did not
+# run or did not finish, or the playing file contradicts the timing. Any other
+# source means that no reference proved it.
+_UNFINISHED_SOURCES = frozenset((
+    'missing', 'delivery', 'read-error', 'empty', 'no-result', 'error',
+    'queue', 'no-release', 'fallback-failed', 'unapplied'))
+_NO_REFERENCE_ID, _UNFINISHED_ID, _CONFLICT_ID = 32763, 32764, 32765
+
+
+def _sync_label(state, source):
+    if state == 'unverified':
+        source = str(source or '').strip().lower()
+        text = localised(_CONFLICT_ID if source == 'conflict'
+                         else _UNFINISHED_ID if source in _UNFINISHED_SOURCES
+                         else _NO_REFERENCE_ID)
+        if text:
+            return text
+    return _SUBTITLE_SYNC_LABELS[state]
 
 
 def _current_stream_hash(stream_url=None):
@@ -289,9 +311,18 @@ def set_current_subtitle(link, renew=False):
             old_token = win.getProperty(_CURRENT_SUB_TOKEN_PROP) or ''
         except Exception:
             old_token = ''
+        try:
+            old_stream = win.getProperty(_CURRENT_SUB_STREAM_PROP) or ''
+        except Exception:
+            old_stream = ''
+        new_stream = _current_stream_hash() if new_link else ''
+        # The same row picked on another video is another selection: the
+        # verdict, staged fix and delay records it has are the other video's.
+        other_video = bool(new_link and old_link == new_link and old_stream
+                           and new_stream and old_stream != new_stream)
         # A verdict belongs to one selected candidate. Re-selecting the same
         # one preserves its result; selecting anything else invalidates it.
-        if old_link != new_link or renew:
+        if old_link != new_link or renew or other_video:
             clear_subtitle_sync_status()
             # Background and manual-delay records are token-scoped. Retire only
             # the selection being replaced, so a late process cannot erase the
@@ -311,8 +342,27 @@ def set_current_subtitle(link, renew=False):
         win.setProperty(_CURRENT_SUB_PROP, new_link)
         win.setProperty(_CURRENT_SUB_ID_PROP,
                         subtitle_candidate_identity(new_link) if new_link else '')
+        # Nothing readable plays this moment: the same row keeps the object it was picked on.
+        win.setProperty(_CURRENT_SUB_STREAM_PROP, new_stream or (
+            old_stream if new_link and old_link == new_link else ''))
     except Exception:
         pass
+
+
+def current_subtitle_on_this_video():
+    """False only when the current subtitle was picked on ANOTHER playing object
+    (the previous video).  When either side is unknown the answer is True."""
+    if not KODI_AVAILABLE:
+        return True
+    try:
+        win = home_window()
+        picked_on = (win.getProperty(_CURRENT_SUB_STREAM_PROP) or '') if win else ''
+        if not picked_on:
+            return True
+        playing = _current_stream_hash()
+        return not playing or playing == picked_on
+    except Exception:
+        return True
 
 
 def get_current_subtitle():
@@ -489,7 +539,7 @@ def get_subtitle_sync_status(link=None, stream_url=None):
                 or record.get('link') != _subtitle_link_hash(selected)
                 or record.get('stream') != _current_stream_hash(stream_url)):
             return {}
-        return dict(record, label=_SUBTITLE_SYNC_LABELS[state])
+        return dict(record, label=_sync_label(state, record.get('source')))
     except Exception:
         return {}
 

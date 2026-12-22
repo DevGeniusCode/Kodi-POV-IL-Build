@@ -15,6 +15,9 @@
 
 import json
 import re
+import ssl
+import threading
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -29,6 +32,34 @@ _TIMESTAMP_RE = re.compile(
     r'(\d{2}):\s?(\d{2}):\s?(\d{2}),\s?(\d{3})')
 
 
+# Why the last translation of this thread failed: (kind, detail for the log). Kinds: 'blocked' (Google refuses this
+# address for now), 'tls' (a certificate or a wrong device clock), 'network', 'reply' (an answer of no use).
+_LAST = threading.local()
+
+
+class _Blocked(Exception):
+    """Google answered with its "unusual traffic" page."""
+
+
+def last_failure():
+    """(kind, detail) of this thread's last failed translation, ('', '') when it worked. The detail holds no subtitle
+    text and no address."""
+    return getattr(_LAST, 'failure', ('', ''))
+
+
+def _classify(exc):
+    reason = getattr(exc, 'reason', None)
+    if isinstance(exc, _Blocked):
+        return 'blocked', 'unusual traffic page'
+    if isinstance(exc, urllib.error.HTTPError):
+        return ('blocked' if exc.code in (403, 429) else 'reply'), 'HTTP %d' % exc.code
+    if isinstance(exc, ssl.SSLError) or isinstance(reason, ssl.SSLError):
+        return 'tls', type(exc if isinstance(exc, ssl.SSLError) else reason).__name__
+    if isinstance(exc, OSError):
+        return 'network', type(reason if isinstance(reason, Exception) else exc).__name__
+    return 'reply', type(exc).__name__
+
+
 def _translate_chunk(text, src_lang, timeout=30):
     q = urllib.parse.urlencode({
         'client': 'gtx',
@@ -40,7 +71,12 @@ def _translate_chunk(text, src_lang, timeout=30):
     req = urllib.request.Request(_ENDPOINT + '?' + q,
                                  headers={'User-Agent': _UA})
     raw = urllib.request.urlopen(req, timeout=timeout).read().decode('utf-8')
-    data = json.loads(raw)
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        if '/sorry/' in raw or 'unusual traffic' in raw:
+            raise _Blocked()
+        raise
     # data[0] is a list of [translated_segment, source_segment, ...] pairs.
     return ''.join(seg[0] for seg in (data[0] or []) if seg and seg[0])
 
@@ -74,6 +110,7 @@ def translate_lines(lines, src_lang='auto', timeout=30):
     partial result would put two languages inside one cue, which is worse than
     the English the caller already has in hand.
     """
+    _LAST.failure = ('', '')
     try:
         out = []
         for line in lines:
@@ -82,16 +119,19 @@ def translate_lines(lines, src_lang='auto', timeout=30):
                 continue
             heb = _translate_chunk(line, src_lang, timeout)
             if not heb or not heb.strip():
+                _LAST.failure = ('reply', 'empty translation')
                 return None
             out.append(heb.strip())
         return out or None
-    except Exception:
+    except Exception as e:
+        _LAST.failure = _classify(e)
         return None
 
 
 def translate_srt(text, src_lang='auto'):
     """Translate an SRT to Hebrew via Google. Returns the Hebrew SRT text, or
-    None on any failure (the caller then keeps the source / aborts)."""
+    None on any failure (the caller then keeps the source / aborts; last_failure() says why)."""
+    _LAST.failure = ('', '')
     try:
         if not text or not text.strip():
             return None
@@ -100,10 +140,12 @@ def translate_srt(text, src_lang='auto'):
         for chunk in _chunk_srt(text):
             translated = _translate_chunk(chunk, src_lang)
             if not translated:
+                _LAST.failure = ('reply', 'empty translation')
                 return None
             parts.append(translated.strip('\n'))
         out = '\n\n'.join(parts)
         out = _TIMESTAMP_RE.sub(r'\1:\2:\3,\4 --> \5:\6:\7,\8', out)
         return out
-    except Exception:
+    except Exception as e:
+        _LAST.failure = _classify(e)
         return None

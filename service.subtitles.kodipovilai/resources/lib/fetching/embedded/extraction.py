@@ -45,7 +45,7 @@ MISS_PROP = 'moransubs.embedded_miss'
 
 
 def embedded_miss_for(playing_file):
-    """The reason ('no_text', 'no_index', 'not_mkv' or '') of the last embedded pick that produced nothing for
+    """The reason ('no_text', 'no_index', 'not_mkv', 'index_unread' or '') of the last embedded pick that produced nothing for
     `playing_file`, from any process; None when this file has no recorded miss."""
     try:
         import json as _json
@@ -60,7 +60,7 @@ def embedded_miss_for(playing_file):
 
 
 def embedded_miss_since(t0, playing_file=''):
-    """The reason ('no_index', 'no_text', 'not_mkv' or '' when unknown) of an
+    """The reason ('no_index', 'no_text', 'not_mkv', 'index_unread' or '' when unknown) of an
     embedded pick that produced nothing at or after t0, for the file playing
     (`playing_file`, when both sides know it: runs for two files can
     overlap); None when there was none."""
@@ -586,7 +586,8 @@ def extract_embedded_srt(info, src_lang, track_num=None, deadline_s=900.0,
     `cancelled()`, if given, is True once the viewer has picked something
     else; a wait for the player's buffer then ends the reading. `why`, a dict
     if given, gets 'reason' = 'no_index' when the stream's index has no entry
-    for the subtitle lines (they cannot be read short of the whole file) or
+    for the subtitle lines (they cannot be read short of the whole file),
+    'index_unread' when the index did not answer this time, or
     'no_text' when `src_lang`'s subtitle in this file is a picture (PGS) and
     the file has no other text subtitle; and 'lang_used' as soon as the track
     is chosen -- another text track's, in _EMBEDDED_TEXT_ORDER, when

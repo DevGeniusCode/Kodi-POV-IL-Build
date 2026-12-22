@@ -2046,6 +2046,24 @@ PATCH_CONFIG = [
         )
     },
     {
+        "id": "pov_periodic_bookmark",
+        "name": "Resume point kept while playing",
+        "description": "Saves the place in a film or episode on this device once a minute while it plays (5% to 80%, not while paused), so a crash or a power cut does not lose it.",
+        "category": "reliability",
+        "priority": "major",
+        "addon_id": "plugin.video.pov",
+        "enabled": True,
+        "target_file": "resources/lib/modules/player.py",
+        "marker": "# WIZARD_POV_PERIODIC_BOOKMARK_v1",
+        "anchor": "\t\t\twhile self.isPlayingVideo(): self.check_playback_events()",
+        "action": "prepend_before",
+        "hook": _build_patch_hook(
+            module_name="pov_periodic_bookmark",
+            indent="\t\t\t",
+            custom_logic="pov_periodic_bookmark.start(self, ws)"
+        )
+    },
+    {
         "id": "pov_watched_lazy_mock",
         "name": "Lazy Import Watch Cache (Mock Setup)",
         "description": "DISABLED pending a 32-bit device measurement. Mocks heavy provider modules in the watched cache so they can be imported lazily.",

@@ -520,7 +520,8 @@ def envelope_hypothesis_search(info, text, envelope, before, early_job=None,
                     preview = retime.retime(
                         text, validated.get('scale', 1.0),
                         validated.get('offset_ms', 0.0),
-                        segments=validated.get('segments'), strict=True)
+                        segments=validated.get('segments'), strict=True,
+                        drop_lead=True)   # apply_verdict() below caps it
                 except Exception:
                     preview = ''
                 if preview:

@@ -192,10 +192,17 @@ def gp_settle(markers, report, stopped):
 
 def gp_models(hebrew_ref=False):
     """The proofread's models for a translation: gemini-4-hydrogen alone for
-    one made with a Hebrew gender reference."""
+    one made with a Hebrew gender reference; else the one the viewer chose, or
+    on 'auto' the default order without the viewer's own translation model."""
     from resources.lib.ai_translation.proofread import gender_proofread
-    return (gender_proofread.HEBREW_REF_MODELS if hebrew_ref
-            else gender_proofread.MODELS)
+    if hebrew_ref:
+        return gender_proofread.HEBREW_REF_MODELS
+    chosen = settings.get_setting('gender_proofread_model', 'auto')
+    if chosen in gender_proofread.CHOICES:
+        return (chosen,)
+    own = settings.get_setting('model', '')
+    own = gender_proofread.SAME_MODEL.get(own, own)
+    return tuple(m for m in gender_proofread.MODELS if m != own)
 
 
 def gp_models_left(hebrew_ref=False):

@@ -18,6 +18,7 @@ from resources.lib.ai_translation.reuse.pool_reuse import pool_marker, pool_qual
 from resources.lib.ai_translation.job.ai.dispatch import keep_replaced_google
 from resources.lib.ai_translation.job.ai.plan import emit
 from resources.lib.ai_translation.job.ai.prepare import deliver
+from resources.lib.ai_translation.job.ai.tuning import AR_EXPLICIT_MARKERS
 from resources.lib.ai_translation.job.state import translation_cancelled
 # Community subtitle pool (optional, gated by settings, OFF by default).
 # Imported defensively: a problem here must never break translation.
@@ -28,13 +29,34 @@ except Exception:
     pool_contribute = pool_client = pool_harvest = None
 
 
+def _arabic_by_start(S):
+    """{start of a source cue (ms): its aligned Arabic line} for the proofread, or None without an Arabic reference.
+    The map's numbers are the source file's; by time, a renumbered or shorter translation still gets the right line."""
+    if S.gp_ref != 'ar' or not S.ar_map:
+        return None
+    numbers, starts = {}, {}
+    for block in srt_blocks.parse_blocks(S.src_text):
+        number, start = srt_blocks.block_declared_index(block), srt_blocks.block_start(block)
+        if number is not None and start is not None:
+            numbers.setdefault(number, []).append(start)
+            starts[start] = starts.get(start, 0) + 1
+    out = {}
+    for number, line in S.ar_map.items():
+        at = numbers.get(number) or ()
+        if (len(at) == 1 and starts[at[0]] == 1 and line and len(line) <= 2000
+                and any('\u0600' <= c <= '\u06ff' for c in line)
+                and not any(mark in line for mark in AR_EXPLICIT_MARKERS)):
+            out[at[0]] = line
+    return out
+
+
 def proofread_gender(S, blocks):
     """The blocks with gender_proofread's corrections applied; the blocks
     as they are when no model answers. Never raises."""
     proofed, report = run_gender_proofread(
         blocks, S.src_text, S.api_key, S.model, S.cast,
         proofread_stopper(S.progressive_source_id, partial(translation_cancelled, S)),
-        hebrew_ref=(S.gp_ref == 'he'))
+        hebrew_ref=(S.gp_ref == 'he'), arabic=_arabic_by_start(S))
     S.gp_report.update(report or {})
     return proofed
 
@@ -255,7 +277,7 @@ def finish(S):
         gp_settle(_gp_slots, S.gp_report, proofread_stopper(
             S.progressive_source_id, partial(translation_cancelled, S)))
         if not S.gp_report.get('model'):
-            # 3.7 busy, out of today's quota, or the viewer moved on: the
+            # models busy, out of today's quota, or the viewer moved on: the
             # service asks again later, and the pool gets the proofread then
             # (the upload below carries this translation without it)
             gp_later_add(S.gp_report, S.translated, S.src_text, S.info,

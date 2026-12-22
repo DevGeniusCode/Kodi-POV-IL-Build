@@ -553,6 +553,26 @@
           <default>true</default>
           <control type="toggle"/>
         </setting>
+        <!-- Which model proofreads (gp_state.gp_models). auto = 3.8 Flash, then Helium, without the translator's own
+             model. After a Hebrew reference it is always gemini-4-hydrogen. -->
+        <setting id="gender_proofread_model" type="string" label="32766" help="32767">
+          <level>0</level>
+          <default>auto</default>
+          <constraints>
+            <options>
+              <option label="32768">auto</option>
+              <option label="32234">gemini-3.8-flash</option>
+              <option label="32769">gemini-helium</option>
+              <option label="32770">gemini-4-hydrogen</option>
+            </options>
+          </constraints>
+          <dependencies>
+            <dependency type="enable" setting="gender_proofread" operator="is">true</dependency>
+          </dependencies>
+          <control type="list" format="string">
+            <heading>32766</heading>
+          </control>
+        </setting>
         <setting id="embedded_reference" type="boolean" label="32640" help="32650"> <!-- Read the file's own foreign track as a gender reference -->
           <level>3</level>
           <default>true</default>

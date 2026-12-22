@@ -146,6 +146,16 @@ def _newer(a, b):
         return False
 
 
+def _same_expiry(a, b):
+    """The two add-ons' expiry strings name the same moment (their formatting differs, see _newer)."""
+    if a == b:
+        return True
+    try:
+        return float(a) == float(b)
+    except (TypeError, ValueError):
+        return False
+
+
 def _reader(addon_id):
     """A read function backed by ONE Addon object, for the life of this call.
 
@@ -238,7 +248,11 @@ def mirror():
     # the test and the copy, and POV would end up with halves of two pairs.
     umb_refresh = umbrella(UMB_REFRESH) or ''
     umb_expires = umbrella(UMB_EXPIRES) or ''
-    adopt = (umb_token and umb_token != token and umb_refresh
+    # The token, its refresh token and its expiry are one unit: a side that holds this access token beside a
+    # retired refresh token looks fine until the first expiry, and then loses the authorisation.
+    same = (umb_token == token and umb_refresh == refresh
+            and _same_expiry(umb_expires, expires))
+    adopt = (umb_token and not same and umb_refresh
              and umbrella('trakt.authed.clientid') == client_id
              and _newer(umb_expires, expires))
     # The switch forbids the write to POV, and it does NOT permit the opposite
@@ -284,7 +298,7 @@ def mirror():
         src, settle_keys = umbrella_watch_source.pairs(
             umbrella, umbrella_watch_source.TRAKT)
 
-    if (stale or umb_token == token) and not src:
+    if (stale or same) and not src:
         # Nothing to write, but the look at the watch-source settings still
         # counts -- see the same branch in mdblist_umbrella_mirror for why
         # skipping it here would quietly re-claim a setting the user moved

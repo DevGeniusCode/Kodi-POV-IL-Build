@@ -1,4 +1,4 @@
-"""One episode at a time: taps that piled up while Kodi was busy.
+"""One film or episode at a time: taps that piled up while Kodi was busy.
 
 Right after Kodi starts (a dozen add-on services loading), POV can take
 several seconds to begin handling a tap on an episode. People tap again --
@@ -65,9 +65,9 @@ def duplicate(argv):
         except ValueError:
             started = 0.0
         if 0 <= now - started < WINDOW_S and not xbmc.Player().isPlaying():
-            xbmc.log('[POV IL] play request dropped: another episode is still starting', xbmc.LOGINFO)
+            xbmc.log('[POV IL] play request dropped: another title is still starting', xbmc.LOGINFO)
             try:
-                xbmcgui.Dialog().notification('POV IL', 'פרק אחר כבר מתחיל להתנגן...', time=2500, sound=False)
+                xbmcgui.Dialog().notification('POV IL', 'הבחירה הקודמת כבר נטענת...', time=2500, sound=False)
             except Exception:
                 pass
             return True
@@ -126,9 +126,12 @@ def _watch_notice(started):
 
 
 def request_over():
-    """POV's route returned (no results, cancelled, or playback over)."""
+    """POV's route returned (no results, cancelled, or playback over). The mark goes too: with fast navigation
+    the interpreter lives on (no atexit), and the next choice -- often in another interpreter -- was dropped as a
+    queued tap for the rest of the minute."""
     if _LAST[0] is not None:
         _OVER.add(_LAST[0])
+        _finished(_LAST[0])
 
 
 def _finished(started):

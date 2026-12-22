@@ -21,7 +21,12 @@ except ImportError:
 
 
 _EXPLICIT_EPISODE_RE = re.compile(
-    r'(?i)(?<![a-z0-9])s0*(\d{1,2})e0*(\d{1,3})(?![a-z0-9])')
+    r'(?i)(?<![a-z0-9])s0*(\d{1,2})e0*(\d{1,3})(?![0-9])'
+    r'((?:[ ._]?[-+&]?[ ._]?(?:s\d{1,2})?e\d{1,3}(?![0-9]))*)'
+    r'(-\d{2,3}(?![a-z0-9]))?(?![a-z0-9])')
+_EPISODE_TAG_RE = re.compile(r'(?i)(?:s0*(\d{1,2}))?e0*(\d{1,3})')
+# "S01E01-02": a bare number is an episode only this close to the first one.
+_BARE_RANGE_MAX = 3
 # Older scene names: "Show.2014.201.HDTV-LOL" (S02E01, right after the
 # show year) and "Show.2x01". Without these a wrong-season subtitle
 # passed the episode guard (field: S02E01 offered for S01E01).
@@ -30,6 +35,24 @@ _YEAR_EPISODE_RE = re.compile(
     r'(?![a-z0-9])')
 _CROSS_EPISODE_RE = re.compile(
     r'(?i)(?<![a-z0-9])(\d{1,2})x(\d{2,3})(?![a-z0-9])')
+
+
+def _named_episodes(text):
+    """[(season, first, last)] of the SxxEyy tags in a name; a file of several episodes ("S01E01-E02", "S01E01E02",
+    "S01E01-02") is one entry that covers them all."""
+    out = []
+    for season, first, more, bare in _EXPLICIT_EPISODE_RE.findall(text):
+        season, first = int(season), int(first)
+        last = first
+        for other, number in _EPISODE_TAG_RE.findall(more):
+            if other and int(other) != season:
+                out.append((int(other), int(number), int(number)))
+            elif int(number) > last:
+                last = int(number)
+        if bare and last < int(bare[1:]) <= first + _BARE_RANGE_MAX:
+            last = int(bare[1:])
+        out.append((season, first, last))
+    return out
 
 
 def release_conflicts_with_episode(name, season, episode):
@@ -47,11 +70,11 @@ def release_conflicts_with_episode(name, season, episode):
     except (TypeError, ValueError):
         return False
     text = str(name or '')
-    matches = (_EXPLICIT_EPISODE_RE.findall(text)
-               or _CROSS_EPISODE_RE.findall(text)
-               or _YEAR_EPISODE_RE.findall(text))
-    return bool(matches and any(
-        (int(s), int(e)) != expected for s, e in matches))
+    named = _named_episodes(text) or [
+        (int(s), int(e), int(e)) for s, e in (
+            _CROSS_EPISODE_RE.findall(text) or _YEAR_EPISODE_RE.findall(text))]
+    return any(not (s == expected[0] and first <= expected[1] <= last)
+               for s, first, last in named)
 
 
 # ---- the playing release (ONE derivation, named policies) ---------------------------------------------

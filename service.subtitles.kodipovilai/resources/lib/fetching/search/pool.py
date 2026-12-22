@@ -11,10 +11,10 @@ from resources.lib.fetching.search.state import NEXT
 # Community subtitle pool (optional, gated by settings, OFF by default).
 # Imported defensively: a problem here must never break translation.
 try:
-    from resources.lib.ai_translation.reuse import pool_contribute
+    from resources.lib.ai_translation.reuse import pool_contribute, pool_cut
     from resources.lib.fetching import pool_client, pool_harvest
 except Exception:
-    pool_contribute = pool_client = pool_harvest = None
+    pool_contribute = pool_cut = pool_client = pool_harvest = None
 
 
 def pool_entry(S, v, release):
@@ -68,7 +68,8 @@ def pool(S):
         S.video_ref = video_context.release_name(S.info, 'picker')
         S.video_ep = scoring_matching_release.fallback_episode(S.video_ref, S.info.get('season'), S.info.get('episode'))
         try:
-            S.pool_variants = pool_client.lookup(S.info)
+            S.pool_variants = pool_cut.without_cut_copies(
+                S.info, pool_client.lookup(S.info), S.video_ref)
         except Exception:
             S.pool_variants = []
 

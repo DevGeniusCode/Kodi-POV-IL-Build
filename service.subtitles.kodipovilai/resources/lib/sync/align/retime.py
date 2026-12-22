@@ -5,7 +5,7 @@
 import re
 import bisect
 import math
-from resources.lib.core.srt.cues import TIME_RE, ms_to_stamp, preflight_srt, to_ms
+from resources.lib.core.srt.cues import PRE_ZERO_MAX_MS, TIME_RE, ms_to_stamp, pre_zero_run_ok, preflight_srt, to_ms, without_pre_zero_lead
 from resources.lib.sync.align.common import CONFIRM_OFFSET_MS, MAX_PLAUSIBLE_OFFSET_MS, MIN_OVERLAP, SCALE_MAX, SCALE_MIN, STATUS_CONFIRMED, STATUS_FIXABLE, ENV_NEAR_MS, MICRO_MAX_SEGMENTS, REGION_FINE_MIN_GAIN, TIGHT_MIN, UNIQUE_MIN
 from resources.lib.sync.align.estimate import breathe, estimate
 from resources.lib.sync.align.piecewise import piecewise_local_spread, piecewise_local_windows, map_cues_global, piecewise_plan, smooth_drift_refinement, trusted_local_windows
@@ -236,10 +236,15 @@ def gate(ref, cand, min_vote=None, min_overlap=None, scales=None,
     return verdict
 
 
-def retime(cand_srt_text, scale, offset_ms, segments=None, strict=False):
+def retime(cand_srt_text, scale, offset_ms, segments=None, strict=False,
+           drop_lead=False):
     """Apply the INVERSE of the estimated map to the candidate so it lands on
     the reference timeline: t' = (t - offset_ms) / scale. Rewrites every
-    timestamp, renumbers blocks, preserves text/formatting untouched."""
+    timestamp, renumbers blocks, preserves text/formatting untouched.
+
+    ``drop_lead`` (strict only): cues the map starts before 0 are left out while
+    none has been kept yet -- what the release shows before the playing file
+    begins.  How many is acceptable is the caller's check (apply_verdict)."""
     if not cand_srt_text:
         return cand_srt_text
     scale = float(scale) or 1.0
@@ -263,6 +268,8 @@ def retime(cand_srt_text, scale, offset_ms, segments=None, strict=False):
             applied_offset = float(segments[si].get('offset_ms') or 0.0)
         ns = (start - applied_offset) / scale
         ne = (end - applied_offset) / scale
+        if strict and drop_lead and not idx and -PRE_ZERO_MAX_MS <= ns < 0:
+            continue   # "Previously on...", before the playing file begins
         # (A cue that had no length keeps none; any other must keep one.)
         if strict and (ns < 0 or ne < ns or (ne == ns and end != start)):
             raise ValueError('retime would create invalid/negative cue')
@@ -309,7 +316,11 @@ def apply_verdict(cand_srt_text, verdict):
 
     Cue count/order/text are immutable.  Negative/non-positive timestamps,
     reordered starts and new adjacent overlaps refuse the candidate rather than
-    silently clamping, dropping or bunching cues at zero.
+    silently clamping, dropping or bunching cues at zero.  The one exception is
+    a small LEADING run that lies before the playing file begins (cues already
+    timed below 0, or that the map starts below 0; the caps are PRE_ZERO_* in
+    core/srt/cues.py): it is left out, and every cue after it keeps all of the
+    invariants.
     """
     if not verdict or verdict.get('status') != STATUS_FIXABLE:
         return cand_srt_text
@@ -515,6 +526,7 @@ def apply_verdict(cand_srt_text, verdict):
                     and not envelope_proof and not native_lane
                     and not native_pgs and not native_text)):
             raise ValueError('piecewise proposal lacks holdout/family validation')
+    cand_srt_text, already_dropped = without_pre_zero_lead(cand_srt_text)
     _all_cues, preflight_error = preflight_srt(cand_srt_text, True)
     if preflight_error:
         raise ValueError('source subtitle failed structural preflight: '
@@ -527,10 +539,16 @@ def apply_verdict(cand_srt_text, verdict):
     fixed = retime(
         cand_srt_text, verdict.get('scale', 1.0),
         verdict.get('offset_ms', 0.0),
-        segments=verdict.get('segments'), strict=True)
+        segments=verdict.get('segments'), strict=True, drop_lead=True)
     after = _timed_signature(fixed)
-    if len(after) != len(before):
+    lead = len(before) - len(after)
+    if lead < 0 or not after:
         raise ValueError('retime changed cue count')
+    if lead and not pre_zero_run_ok(already_dropped + lead,
+                                    already_dropped + len(before)):
+        raise ValueError('retime would create invalid/negative cue')
+    # What is kept must be exactly the cues after that run (checked below).
+    before = before[lead:]
     if [x[2] for x in after] != [x[2] for x in before]:
         raise ValueError('retime changed cue text/order')
     # Zero-length cues stay exactly the cues that had no length before.
