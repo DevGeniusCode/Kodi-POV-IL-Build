@@ -567,7 +567,7 @@ PATCH_CONFIG = [
         "addon_id": "plugin.video.pov",
         "enabled": True,
         "target_file": "resources/lib/indexers/mdblist_api.py",
-        "marker": "# WIZARD_POV_MDBLIST_PERSONAL_NEWEST_v2",
+        "marker": "# WIZARD_POV_MDBLIST_PERSONAL_NEWEST_v3",
         "anchor": "\treturn mdbl_cache.cache_mdbl_object(_get_mdbl_paginated_list, string, url)['items']",
         "action": "prepend_before",
         "hook": _build_patch_hook(
@@ -575,7 +575,7 @@ PATCH_CONFIG = [
             indent="\t",
             custom_logic=(
                 "if list_type == 'my_lists':\n"
-                "\turl = pov_mdblist_patch_logic.personal_mdbl_url(url + '&povil_personal=1')\n"
+                "\turl = pov_mdblist_patch_logic.newest_first_request(url)\n"
                 "\treturn mdbl_cache.cache_mdbl_object(_get_mdbl_paginated_list, string + '_newest_v1', url)['items']"
             )
         )
@@ -606,13 +606,13 @@ PATCH_CONFIG = [
         "addon_id": "plugin.video.pov",
         "enabled": True,
         "target_file": "resources/lib/indexers/local_api.py",
-        "marker": "# WIZARD_POV_LOCAL_FAVORITES_RECENT_v1",
+        "marker": "# WIZARD_POV_LOCAL_FAVORITES_RECENT_v2",
         "anchor": "\tpath = 'SELECT tmdb_id, title FROM favorites WHERE db_type = ?'",
         "action": "prepend_before",
         "hook": (
             "\tdata = call_local('SELECT tmdb_id, title FROM favorites WHERE db_type = ? ORDER BY rowid DESC', (mediatype,))\n"
             "\tif page_no == 'all': return data\n"
-            "\treturn [{'media_id': str(i['tmdb_id']), 'title': i['title']} for i in data], 1\n"
+            "\treturn [{'id': str(i['tmdb_id']), 'title': i['title']} for i in data], 1\n"
         )
     },
     # =========================================================
@@ -1469,8 +1469,8 @@ PATCH_CONFIG = [
         "addon_id": "plugin.video.pov",
         "enabled": True,
         "target_file": "resources/lib/indexers/trakt_api.py",
-        "marker": "# WIZARD_POV_TRAKT_REAUTH_v4",
-        "anchor": "def trakt_sync_activities(force_update=False, init_callback=None, monitor=None):",
+        "marker": "# WIZARD_POV_TRAKT_REAUTH_v5",
+        "anchor": "def trakt_sync_activities(force_update=False, init_callback=None):",
         "action": "prepend_before",
         "hook": _build_patch_hook(
             module_name="pov_trakt_reauth",
@@ -1724,13 +1724,13 @@ PATCH_CONFIG = [
         "addon_id": "plugin.video.pov",
         "enabled": True,
         "target_file": "resources/lib/indexers/mdblist_api.py",
-        "marker": "# WIZARD_POV_MDBL_PAGES_v2",
-        "anchor": "\tparams = {'limit': 1000}",
-        "action": "prepend_before",
+        "marker": "# WIZARD_POV_MDBL_PAGES_v3",
+        "anchor": "\tparams.setdefault('limit', 1000)",
+        "action": "append_after",
         "hook": _build_patch_hook(
             module_name="pov_mdblist_patch_logic",
             indent="\t",
-            custom_logic="return pov_mdblist_patch_logic.paginated_list(url, MAX_LIST_ITEMS)"
+            custom_logic="return pov_mdblist_patch_logic.paginated_list(url, MAX_LIST_ITEMS, params)"
         )
     },
     {
@@ -1974,8 +1974,8 @@ PATCH_CONFIG = [
         "addon_id": "plugin.video.pov",
         "enabled": True,
         "target_file": "resources/lib/menus/movies.py",
-        "marker": "# WIZARD_POV_WIDGET_BUDGET_MOVIES_v3",
-        "anchor": "\t\t\tkodi_utils.add_items(__handle__, worker())",
+        "marker": "# WIZARD_POV_WIDGET_BUDGET_MOVIES_v4",
+        "anchor": "\t\t\tkodi_utils.add_items(handle, worker())",
         "action": "prepend_before",
         "hook": _build_patch_hook(
             module_name="pov_widget_budget",
@@ -1992,13 +1992,13 @@ PATCH_CONFIG = [
         "addon_id": "plugin.video.pov",
         "enabled": True,
         "target_file": "resources/lib/menus/tvshows.py",
-        "marker": "# WIZARD_POV_WIDGET_BUDGET_TVSHOWS_v3",
-        "anchor": "\t\t\tkodi_utils.add_items(__handle__, self.worker())",
+        "marker": "# WIZARD_POV_WIDGET_BUDGET_TVSHOWS_v4",
+        "anchor": "\t\t\tkodi_utils.add_items(handle, worker())",
         "action": "prepend_before",
         "hook": _build_patch_hook(
             module_name="pov_widget_budget",
             indent="\t\t\t",
-            custom_logic="self.worker = pov_widget_budget.wrap_worker(self, self.worker)"
+            custom_logic="worker = pov_widget_budget.wrap_worker(self, worker)"
         )
     },
     {
@@ -2010,13 +2010,13 @@ PATCH_CONFIG = [
         "addon_id": "plugin.video.pov",
         "enabled": True,
         "target_file": "resources/lib/menus/episodes.py",
-        "marker": "# WIZARD_POV_NEXT_EPISODE_BUDGET_v1",
-        "anchor": "if self.list: kodi_utils.add_items(__handle__, self.worker())",
+        "marker": "# WIZARD_POV_NEXT_EPISODE_BUDGET_v2",
+        "anchor": "if self.list: kodi_utils.add_items(handle, worker())",
         "action": "prepend_before",
         "hook": _build_patch_hook(
             module_name="pov_widget_budget",
             indent="\t\t",
-            custom_logic="self.worker = pov_widget_budget.wrap_next_episode_worker(self, self.worker)"
+            custom_logic="worker = pov_widget_budget.wrap_next_episode_worker(self, worker)"
         )
     },
     # ========================================================================
@@ -2287,8 +2287,9 @@ PATCH_CONFIG = [
         "addon_id": "plugin.video.pov",
         "enabled": True,
         "target_file": "resources/lib/menus/tvshows.py",
-        "marker": "# WIZARD_POV_CONTINUE_SHOW_SOURCES_v2",
-        "anchor": "\t\t\tkodi_utils.add_items(__handle__, self.worker())",
+        "marker": "# WIZARD_POV_CONTINUE_SHOW_SOURCES_v3",
+        # Ahead of the add_items line: the widget budget captures self.list there, so filtering must already be done.
+        "anchor": "\t\t\tif self.total_pages and not self.is_widget and settings.nav_jump_use_alphabet():",
         "action": "prepend_before",
         "hook": _build_patch_hook(
             module_name="pov_continue_watching",
@@ -2305,8 +2306,8 @@ PATCH_CONFIG = [
         "addon_id": "plugin.video.pov",
         "enabled": True,
         "target_file": "resources/lib/caches/watched_cache.py",
-        "marker": "# WIZARD_POV_CONTINUE_SEASON_PICKER_v3",
-        "anchor": "def mark_as_watched_unwatched_season(params):",
+        "marker": "# WIZARD_POV_CONTINUE_SEASON_PICKER_v4",
+        "anchor": "def mark_season(params):",
         "action": "append_after",
         "hook": (
             "# Preserve the native function body below.\n"
@@ -2499,12 +2500,12 @@ PATCH_CONFIG = [
         "enabled": True,
         "optional": True,
         "target_file": "resources/lib/indexers/metadata.py",
-        "marker": "# WIZARD_IL_DATES_EXTRACT_v2",
-        "anchor": "\t\tpremiered = parser.get_text('release_date')",
+        "marker": "# WIZARD_IL_DATES_EXTRACT_v3",
+        "anchor": "\tpremiered = parser.get_text('release_date')",
         "action": "append_after",
         "hook": _build_patch_hook(
             module_name="il_release",
-            indent="\t\t",
+            indent="\t",
             custom_logic="_il_dates = il_release.extract_dates(data)"
         )
     },
@@ -2518,8 +2519,8 @@ PATCH_CONFIG = [
         "enabled": True,
         "optional": True,
         "target_file": "resources/lib/indexers/metadata.py",
-        "marker": "# WIZARD_IL_DATES_STORE_v2",
-        "anchor": "\t\t\t'mpaa': parser.get_mpaa('release_dates', user_info['mpaa_region']),",
+        "marker": "# WIZARD_IL_DATES_STORE_v3",
+        "anchor": "\t\t'mpaa': parser.get_mpaa('release_dates', user_info['mpaa_region']),",
         "action": "append_after",
         # locals().get(): a failed extract (logged by its helper) leaves _il_dates unbound.
         "hook": (

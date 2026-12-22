@@ -1,3 +1,6 @@
+0.5.16
+- POV 6.12.12 compatibility (patches now target this version only; on POV 6.11.x the affected features stop until POV updates). Fixed: next episode, in-progress episodes and shows, local favorites and the merged "My Movies / My Shows" lists (new row shapes; some came back empty with no error); hide-from-continue-watching and mark-season menus (renamed routes); the season picker; MDBList newest-first personal lists and pagination (request parameters); Trakt re-auth; IL release dates (moved to build_movie_meta); the widget-budget anchors. The hidden-show filter now runs before the widget budget. Unused merge_collection_to_watchlist removed. Tested offline only, not in Kodi.
+
 0.5.15
 - Kodi 22 (Piers) preparation, behaviour unchanged on Kodi 21: gui/addon_menu.py uses xbmcvfs.makeLegalFilename; common/directory.py and tonight/ui.py fill list items through getVideoInfoTag() (setTitle / setPlot / setYear / setMediaType) instead of the deprecated ListItem.setInfo().
 

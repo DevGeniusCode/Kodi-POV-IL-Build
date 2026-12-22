@@ -727,6 +727,10 @@ class Recorder(object):
                                    else real_label(name))
             ku.get_infolabel = pinned
             self.pinned = (pinned, real_label)
+            # external_browse() reads xbmc.getInfoLabel itself (POV 6.12).
+            if 'Container.PluginName' in labels and hasattr(ku, 'external_browse'):
+                self.saved['ku.external_browse'] = ku.external_browse
+                ku.external_browse = lambda: 'pov' not in pinned('Container.PluginName')
             # POV's menus keep their own alias (get_infolabel =
             # kodi_utils.get_infolabel); with "fast navigation" the add-on's
             # interpreter is reused and those modules stay imported.

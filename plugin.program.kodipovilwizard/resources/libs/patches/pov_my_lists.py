@@ -69,6 +69,11 @@ def _safe_fetch(fn, media_type, page_no, source_label):
 		return [], 0
 
 
+def _trakt_ids(item):
+	"""POV's Trakt rows nest the ids under 'movie' or 'show'; its menus take the whole row."""
+	return (item.get('movie') or item.get('show') or {}).get('ids') or {}
+
+
 def _recent_merge_enabled(media_type, page_no):
 	"""Use full cached native lists only when the host supports our sentinel."""
 	if not isinstance(page_no, int) or page_no < 1:
@@ -96,11 +101,14 @@ def _merge_recent(fns_and_labels, media_type, page_no, trakt=False):
 		rows.extend(item for item in data if isinstance(item, dict))
 	seen, merged = set(), []
 	for item in newest_personal_items(rows):
-		value = (item.get('media_ids') or {}) if trakt else item.get('id')
-		key = (value.get('tmdb') or value.get('imdb') or value.get('trakt')) if trakt else value
+		if trakt:
+			ids = _trakt_ids(item)
+			key = ids.get('tmdb') or ids.get('imdb') or ids.get('trakt')
+		else:
+			key = item.get('id')
 		if key is not None and key not in seen:
 			seen.add(key)
-			merged.append(value)
+			merged.append(item if trakt else {'id': key})
 	if not settings.paginate():
 		return merged, 1 if merged else 0
 	limit = max(1, settings.page_limit())
@@ -122,7 +130,7 @@ def _merge_tmdb_or_mdblist(fns_and_labels, media_type, page_no):
 			item_id = item.get('id') if isinstance(item, dict) else item
 			if item_id is not None and item_id not in seen:
 				seen.add(item_id)
-				merged.append(item_id)
+				merged.append({'id': item_id})
 	return merged, total_pages
 
 
@@ -135,11 +143,11 @@ def _merge_trakt(fns_and_labels, media_type, page_no):
 		total_pages = max(total_pages, pages)
 		for item in data:
 			if isinstance(item, dict):
-				ids = item.get('media_ids') or {}
+				ids = _trakt_ids(item)
 				key = ids.get('tmdb') or ids.get('imdb') or ids.get('trakt')
 				if key is not None and key not in seen:
 					seen.add(key)
-					merged.append(ids)
+					merged.append(item)
 	return merged, total_pages
 
 
@@ -183,7 +191,6 @@ def _populate(instance, page_no, actions, tmdb_media_type, trakt_mdblist_media_t
 		instance.list = merged
 
 	elif instance.action.startswith('trakt_'):
-		instance.id_type = 'trakt_dict'
 		from indexers.trakt_api import trakt_collection, trakt_watchlist, trakt_favorites
 		merged, total_pages = _merge_trakt(
 			((trakt_collection, 'trakt_collection'),

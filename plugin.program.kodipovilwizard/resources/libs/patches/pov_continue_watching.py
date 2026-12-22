@@ -386,7 +386,7 @@ def filter_episode_sources(menu):
     rows = []
     for row in menu.list:
         try:
-            if _id(row['media_ids']['tmdb']) not in hidden:
+            if _id(row['id']) not in hidden:
                 rows.append(row)
         except (TypeError, ValueError, KeyError):
             continue
@@ -398,7 +398,7 @@ def append_episode_actions(scope, build_url=None, run_plugin=None):
     build_url = build_url or scope['build_url']
     run_plugin = run_plugin or scope['run_plugin']
     if int(scope['season'] or 0) > 0 and not scope['unaired']:
-        params = dict(mode='mark_as_watched_unwatched_season', action='mark_as_watched',
+        params = dict(mode='mark_season', action='mark_as_watched',
                       year=scope['year'], tmdb_id=scope['tmdb_id'], tvdb_id=scope['tvdb_id'],
                       season=scope['season'], title=scope['title'])
         scope['cm_append']((menu.cm_sort['mark'] or 1, '[B]סמן את העונה כנצפתה (%s)[/B]' % menu.watched_title,
@@ -420,7 +420,7 @@ def append_show_actions(scope, build_url, run_plugin):
     """
     menu = scope['self']
     if scope.get('meta', {}).get('season_data'):
-        params = dict(mode='mark_as_watched_unwatched_season', action='mark_as_watched',
+        params = dict(mode='mark_season', action='mark_as_watched',
                       season='choose', tmdb_id=scope['tmdb_id'], title=scope['title'],
                       year=scope.get('year', 0), tvdb_id=scope.get('tvdb_id', 0))
         scope['cm_append']((1, '[B]סמן עונה כנצפתה…[/B]', run_plugin % build_url(params)))
@@ -443,9 +443,9 @@ def filter_show_sources(menu):
     rows = []
     for row in menu.list:
         try:
-            if _id(row) not in hidden:
+            if _id(row['id']) not in hidden:
                 rows.append(row)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, KeyError):
             # A malformed source entry must not blank all the valid shows.
             continue
     menu.list = rows
@@ -455,7 +455,7 @@ def choose_season(params, native):
     """A show card offers a picker, then delegates to the native season write."""
     from modules import kodi_utils, settings
     current = native['get_datetime']()
-    meta = native['metadata'].tvshow_meta('tmdb_id', params['tmdb_id'], settings.metadata_user_info(), current)
+    meta = native['metadata'].tvshow_meta({'id': params['tmdb_id']}, settings.metadata_user_info(), current)
     seasons = sorted({int(row['season_number']) for row in meta.get('season_data', [])
                       if row.get('season_number', 0) > 0 and row.get('episode_count', 0) > 0
                       and row.get('air_date') and row['air_date'] <= str(current)[:10]})
@@ -465,7 +465,7 @@ def choose_season(params, native):
     index = xbmcgui.Dialog().select('סמן עונה כנצפתה', ['עונה %s' % number for number in seasons])
     if index < 0 or index >= len(seasons):
         return
-    return native['mark_as_watched_unwatched_season'](dict(params, season=seasons[index]))
+    return native['mark_season'](dict(params, season=seasons[index]))
 
 
 def dropped_choice(params, native):

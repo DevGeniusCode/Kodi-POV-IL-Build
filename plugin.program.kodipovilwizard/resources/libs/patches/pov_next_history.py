@@ -62,7 +62,7 @@ def next_episodes(native, watched_indicators):
         except Exception:
             # Older/custom schemas (including WITHOUT ROWID) retain the native query.
             rows = cursor.execute(WINDOW_QUERY, ('episode',)).fetchall()
-        return [{'media_ids': {'tmdb': row[0]}, 'last_played': row[2],
+        return [{'id': row[0], 'last_played': row[2],
                  'season': row[3], 'episode': row[4]}
                 for row in rows if int(row[0]) not in dropped]
     finally:

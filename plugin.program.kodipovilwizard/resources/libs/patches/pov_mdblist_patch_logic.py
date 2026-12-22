@@ -129,10 +129,11 @@ def list_response_pagination(result, response):
     return result
 
 
-def paginated_list(url, max_items=250000):
+def paginated_list(url, max_items=250000, params=None):
     """Accept complete valid pages only, including genuinely empty lists."""
     items = {'movies': [], 'shows': [], 'seasons': [], 'episodes': [], 'items': []}
-    params, cursors, received = {'limit': 1000}, set(), 0
+    params, cursors, received = dict(params or {}), set(), 0
+    params.setdefault('limit', 1000)
     for _ in range(max_items // params['limit']):
         result = _call_mdblist(url, params=dict(params))
         if not isinstance(result, dict):
@@ -368,29 +369,6 @@ def scrobble_stop_if_watched(action, key, media, media_id, season, episode):
             _call_mdblist('scrobble/stop', json=sd, method='post')
         except Exception: pass
 
-def merge_collection_to_watchlist(original_list, mediatype):
-    """Mutates original_list directly by reference to attach unified collection outputs."""
-    try:
-        from indexers.mdblist_api import mdbl_collection_watchlist_items
-        mk = 'movie' if mediatype in ('movie', 'movies') else 'show'
-        seen = set(i.get('id') for i in original_list)
-        coll = mdbl_collection_watchlist_items('mdbl_collection', 'sync/collection')[mediatype]
-        for ci in coll:
-            o = ci.get(mk) or {}
-            ids = o.get('ids') or {}
-            id_ = ids.get('tmdb')
-            if not id_ or id_ in seen: continue
-            seen.add(id_)
-            yr = o.get('year')
-            original_list.append({
-                'id': id_,
-                'imdb_id': ids.get('imdb'),
-                'title': o.get('title'),
-                'release_date': (('%d-01-01' % yr) if yr else '1900-01-01'),
-                'watchlist_at': ci.get('collected_at') or ''
-            })
-    except Exception: pass
-
 def pre_search_check(params):
     """Intercepts bad state searches, generates navigation GUI for history."""
     if not params.get('search_title') and not params.get('ai_prompt'):
@@ -551,6 +529,11 @@ def newest_personal_items(items):
             except (ValueError, TypeError, OverflowError): pass
         return float('-inf')
     return sorted(items, key=added, reverse=True) if isinstance(items, list) else items
+
+
+def newest_first_request(url):
+    """POV's list request (path + params), asking the server for newest first before cursor pagination."""
+    return {'path': url['path'], 'params': dict(url.get('params') or {}, sort='added', order='desc')}
 
 
 def personal_mdbl_url(url, enabled=True):
