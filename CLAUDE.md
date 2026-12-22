@@ -4,10 +4,17 @@ A Hebrew Kodi 21 (Omega) build served as two standard Kodi repositories on GitHu
 keeps STATE only (provisioning, config pack, repairs of other add-ons). Code is split into small domain files so a change loads one or two
 files. The repo is in **lightweight manual maintenance**: small, targeted changes; the Phase / Step history lives in `git log`.
 
+## Terminal Output & Context Hygiene (Strict)
+
+- **Cap all command output:** Never allow noisy commands (builds, installs, archive operations, test suites) to dump unbounded stdout. Redirect full output to a temp file and print only the tail (`2>&1 | tail -n 40` in Bash, or `Select-Object -Last 40` in PowerShell) or the relevant part.
+- **Suppress verbose archive & build logs:** Always use quiet flags (`-q` / `--quiet`) when zipping, unzipping, installing packages, or copying assets. Print only a summary line and any errors.
+- **Filter before printing:** Never `cat`, `type`, or print full logs (`kodi.log`), large `git diff` outputs, or big XML/JSON manifests (`addons.xml`). Filter first with `grep` / `Select-String` or a short Python one-liner that outputs only relevant lines.
+- **Minimal test tracebacks:** Run tests with concise flags (`pytest -q --tb=short`) and inspect full output only on failure.
+
 ## Working rules
 
 - **Line endings:** add-on files (`.py`, `.xml`, `.json`, `.txt`, `.po`, ...) are CRLF (a file that is LF stays LF; check, never convert).
-  `CLAUDE.md` and the root `README.md` are LF. Git Bash `sed -i` strips CRs: edit with the Edit tool or Python on bytes.
+  `CLAUDE.md` is LF, the root `README.md` is CRLF. Git Bash `sed -i` strips CRs: edit with the Edit tool or Python on bytes.
 - **Shell:** the owner runs Windows PowerShell 5.1: no `&&` / `||` (use `;` or separate lines). Never `git push`.
 - **Commits:** end a task with a ready-to-copy snippet (`git add -A`, then `git commit -m "..."`, separate lines), summary only.
 - **`output.txt` mirroring:** every response is written in full to `output.txt` in the repo root (overwritten each time; git-ignored).
@@ -15,6 +22,8 @@ files. The repo is in **lightweight manual maintenance**: small, targeted change
   short `changelog.txt` entry where it has one (the subtitle add-on's keeps the last 12 versions; the rest is in git). Any change under
   `userdata/` needs `config_version` in `userdata/config_policy.json` bumped (that is how devices pick the pack up).
 - **Unrequested bugs:** report them; a fix is its own labelled change.
+- **Periodic maintenance** (patches vs `_reference_addons/`, read-only scouting of Moran's build): follow `MAINTENANCE_PLAYBOOK.md`;
+  watermarks and verified versions live in `MAINTENANCE_STATE.json` (update it only at close-out).
 - **Code hygiene:** no shims (move code, update every import, delete the old path); no empty `__init__.py` in new folders (namespace
   packages); build-wide values come from `CONFIG` (`resources.libs.common.config`), never a copied constant; an import inside a function stays
   inside it (it breaks the `build` <-> `install`, `skins` <-> `profiles` cycles); `startup.py` runs on import, so nothing imports it.
@@ -109,7 +118,7 @@ Subtitle add-on `resources/lib/`: `core/`, `fetching/`, `scoring_matching/`, `sy
   `debrid_notice_settings` BEFORE `profile_hooks.deny_in_child_profile`; never move them below it or into `profiles/hooks._CHILD_ALLOWED`.
 - **Patch registry:** `patch_engine.py` is additive: only `prepend_before` / `append_after`, each block fenced by markers and removable byte
   for byte. No "replace" / "regex" / "scoped anchor" actions. What needs a line replaced stays a runtime patcher in `host_repairs/`
-  (marker-gated, `compile()`-checked, atomic, with `revert()`): `umbrella_tmdb_apikey`, `umbrella_list_order`, `af3_dialog_subtitles`,
+  (marker-gated, `compile()`-checked, atomic): `umbrella_tmdb_apikey` (the only one with `revert()`), `umbrella_list_order`, `af3_dialog_subtitles`,
   `af3_home`. A change to the registry is verified against a copy of the reference add-on in `_reference_addons/` (local, untracked): every
   entry applies once, every patched file compiles, no new pyflakes message, a second run is a no-op, disabling reverts byte for byte; a
   deleted entry is simply removed. Validator:

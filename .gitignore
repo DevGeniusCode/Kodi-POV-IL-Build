@@ -13,4 +13,7 @@ __pycache__/
 # Claude output mirror (CLAUDE.md "Output Mirroring")
 /output.txt
 
+# Local pristine copies of the add-ons we patch (MAINTENANCE_PLAYBOOK.md, Track 1)
+/_reference_addons/
+
 PHASE_4_PROMPT.md

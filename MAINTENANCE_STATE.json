@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "upstream_scouting": {
+    "repo_path": "C:\\Users\\User\\Documents\\GitHub\\Kodi-POV-IL",
+    "mode": "decoupled_read_only_feature_scouting",
+    "primary_focus": "service.subtitles.kodipovilai: subtitles and AI engine (models, prompts, chunking, gender reference / proofreading, sync, embedded extraction, providers, pool, chooser UX)",
+    "last_reviewed_commit": "e0fab511e60837bdabf42c26257b5caba0c2fb5a",
+    "last_reviewed_commit_date": "2026-11-19T01:16:07+02:00",
+    "last_reviewed_commit_subject": "Publish update 790: trailers no longer stall, translated trailers from YouTube, LG trailers, ratings on the first title, tap keeps the tab",
+    "permanently_skipped": [
+      "DarkSubs / All_Subs integration and patchers",
+      "Telegram subtitles source",
+      "Monolithic build zips",
+      "Host repairs inside the subtitle add-on (they belong to the Wizard)",
+      "Onyx 1.0.10-1.0.20 features (rating sites, home trailers, hub tab, player redesign)"
+    ]
+  },
+  "reference_addons": {
+    "folder": "_reference_addons",
+    "last_verified": {
+      "plugin.video.idanplus": {
+        "folder": "plugin.video.idanplus",
+        "version": "4.0.6",
+        "verified": false,
+        "verified_on": null
+      },
+      "plugin.video.pov": {
+        "folder": "plugin.video.pov",
+        "version": "6.12.12",
+        "verified": false,
+        "verified_on": null
+      },
+      "plugin.video.umbrella": {
+        "folder": "plugin.video.umbrella",
+        "version": "6.8.04",
+        "verified": false,
+        "verified_on": null
+      },
+      "script.skinvariables": {
+        "folder": "script.skinvariables-nexus",
+        "version": "2.3.2",
+        "verified": false,
+        "verified_on": null
+      },
+      "skin.arctic.fuse.3": {
+        "folder": "skin.arctic.fuse.3-3.5.2",
+        "version": "3.5.2",
+        "verified": false,
+        "verified_on": null
+      }
+    },
+    "anchor_fingerprints": {}
+  },
+  "history": []
+}
