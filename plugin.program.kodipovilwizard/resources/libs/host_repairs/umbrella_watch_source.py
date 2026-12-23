@@ -18,9 +18,9 @@
 # on its own rightly puts Trakt here; MDBList arriving later must be able to
 # take over, so the marker records what we wrote rather than only that we
 # wrote something, and MDBList may replace a Trakt value of our own making.
-# Ordering the two calls is not enough on its own: the instant trigger on
-# POV's Connect Services screen fires the MDBList mirror alone, from its own
-# process, while the timer keeps calling both.
+# Ordering the two calls is not enough on its own: the Account Hub fires the
+# MDBList mirror alone, from its own process, while the timer keeps calling
+# both.
 #
 # Claimed ONCE per setting, behind a marker, and only while the setting still
 # reads the shipped 0:
@@ -57,17 +57,16 @@ MDBLIST = '3'
 # replaced -- whatever is in that setting was not put there by us.
 NOTHING = '-'
 
+# Umbrella keeps a readable name next to each number (its service.py rewrites the name from the number at every start).
+LABELS = {INDICATORS: 'indicators', SCROBBLE: 'scrobble'}
+LOCAL_LABEL = 'Local'
+
 # v2, deliberately: changing the id spends one more claim on every device.
 #
 # WHY, HONESTLY. A user reported lists in Umbrella but no watched state after
-# revoking MDBList in POV, in Umbrella and in Account Manager and reconnecting.
-# The mechanism first written here -- that AM's revoke resets these two
-# settings -- is WRONG, and checking it against AM 1.1.5a is what showed that:
-# its Umbrella MDBList revoke clears `mdblist.api` and nothing else
-# (acct_vwr.py data_mdb), and Umbrella's own mdblistRevoke clears only the two
-# tokens. Neither goes near indicators.alt. The likeliest explanation is far
-# duller: the claim shipped in 0.2.482, minutes before the report, and their
-# device did not have it yet.
+# revoking MDBList in POV and in Umbrella and reconnecting. The likeliest
+# explanation is dull: the claim shipped in 0.2.482, minutes before the report,
+# and their device did not have it yet.
 #
 # The bump stays anyway, as a judgement call rather than a diagnosis. Anybody
 # actually sitting with a spent marker and Local comes right silently instead
@@ -102,8 +101,7 @@ def settle(done, skip=()):
     """Record what we did about each key.
 
     MERGED into what the marker already says, not written over it. Two of
-    these run in different processes -- the timer, and the instant trigger on
-    POV's Connect Services screen -- each holding the marker as it was when
+    these run in different processes -- the timer, and the Account Hub -- each holding the marker as it was when
     they started, so a plain overwrite lets the later one drop what the
     earlier one just recorded.
 
@@ -141,6 +139,33 @@ def settle(done, skip=()):
         pass
 
 
+def record_user_choice():
+    """The user picked the source in the Account Hub (accounts_auth.auth_flows.set_watched_source, which wrote it itself).
+    Unlike settle(), this replaces a claim of ours: from here on the setting is theirs, and no mirror may move it."""
+    try:
+        kodi_utils.set_setting(MARKER_SETTING, ','.join('%s=%s' % (key, NOTHING) for key in KEYS))
+    except Exception:
+        pass
+
+
+def forget():
+    """The service these settings pointed at was disconnected and they are back at Local: the next one connected may claim them."""
+    try:
+        if (kodi_utils.get_setting(MARKER_SETTING, '') or '').strip():
+            kodi_utils.set_setting(MARKER_SETTING, '')
+    except Exception:
+        pass
+
+
+def back_to_local(read_umbrella, source):
+    """The pairs that stop Umbrella from reading watched state from `source` (what its own Revoke does), [] when it does not."""
+    out = []
+    for key in KEYS:
+        if read_umbrella(key) == source:
+            out += [(LABELS[key], LOCAL_LABEL), (key, SHIPPED_LOCAL)]
+    return out
+
+
 def pairs(read_umbrella, source, may_replace=(), reclaim=False):
     """(key, value) pairs to write so Umbrella reads watched state from
     `source`, plus the marker state to settle afterwards.
@@ -173,9 +198,9 @@ def pairs(read_umbrella, source, may_replace=(), reclaim=False):
     and Trakt's re_auth on a failed refresh), "POV is connected right now"
     (the connect row fires whatever the outcome, so a declined confirmation
     counted), and "POV's token changed" (POV rotates it on its own timer).
-    What finally works is not an inference at all: pov_services_patcher reads
-    POV's token on BOTH sides of POV's own set(), which is the only place that
-    sees one click's before and after. Nothing else may pass reclaim=True.
+    What works is not an inference at all: the Account Hub passes reclaim=True
+    when a person has just authorised the service in it, or pressed "sync now"
+    (accounts_auth/auth_flows and hub). Nothing else may.
     """
     done = _done()
     out, touched = [], dict(done)

@@ -19,11 +19,8 @@
 # runs at every Kodi startup and re-heals, refreshing the copy whenever
 # upstream's English strings change.
 #
-# Two add-ons in the build's orbit need it, both opt-in, both hit for the same
-# reason: Umbrella (blank settings categories and labels) and Account Manager
-# Lite (twenty blank labels -- and they are Authorize, Username, Password and
-# API Key, i.e. exactly the controls a user has to press to connect an
-# account). Instant no-op for anyone who installed neither.
+# Umbrella was the add-on that needed it (blank settings categories and labels).
+# Instant no-op when the add-on is not installed or ships en_gb itself.
 
 import os
 

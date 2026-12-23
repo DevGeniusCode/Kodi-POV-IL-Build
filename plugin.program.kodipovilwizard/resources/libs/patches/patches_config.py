@@ -890,7 +890,7 @@ PATCH_CONFIG = [
         "hook": _META_BLANK_GUARD_HOOK
     },
     # =========================================================================
-    # ================= MY SERVICES, ACCOUNT MANAGER & TORBOX =================
+    # =================== MY SERVICES, ACCOUNT HUB & TORBOX ===================
     # =========================================================================
     {
         "id": "pov_repeat_timer_resiliency",
@@ -914,14 +914,14 @@ PATCH_CONFIG = [
     },
     {
         "id": "pov_acctmgr_integration",
-        "name": "POV Account Manager & Services Integration",
-        "description": "Intercepts POV's My Services to route Debrid/Trakt to Account Manager and inject Gemini AI UI.",
+        "name": "POV My Services -> Account Hub",
+        "description": "Opens the Wizard's Account Hub from POV's My Services (POV's own screen stays reachable with pov_native=1) and adds a silent account cache clear.",
         "category": "account_manager",
         "priority": "critical",
         "addon_id": "plugin.video.pov",
         "enabled": True,
         "target_file": "resources/lib/modules/myservices.py",
-        "marker": "# WIZARD_POV_SERVICES_ACCTMGR_v2",
+        "marker": "# WIZARD_POV_ACCOUNT_HUB_v3",
         "anchor": "class RepeatTimer(Timer):",
         "action": "prepend_before",
         "hook": _build_patch_hook(

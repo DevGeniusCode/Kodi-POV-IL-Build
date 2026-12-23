@@ -14,7 +14,7 @@ Order, and why:
   4. QUIESCE: the POV update watcher stands down (BUSY_PROPERTY), Kodi's add-on auto-update is switched off by install.wipe()
      (it restores it afterwards), and the skin is left alone on purpose (install.wipe() -> skin_to_default is a documented
      no-op: the wipe ends with a hard kill, and the next start provisions the default skin);
-  5. install.wipe() with the keep flags set in MEMORY only (never written to the Wizard's settings): POV / Account Manager /
+  5. install.wipe() with the keep flags set in MEMORY only (never written to the Wizard's settings): POV and
      Umbrella are excluded as whole folders by install.wipe(), that is how the existing keep switches work;
   6. clean-up the wipe cannot do: POV leftovers, Addons DB rows of add-ons that are gone, the Wizard's own state that survives
      in its (excluded) folder: the retained config pack, the build settings and every `kodipovil.*` marker;
@@ -39,13 +39,13 @@ WIZARD_ID = 'plugin.program.kodipovilwizard'
 PREFLIGHT_TIMEOUT = 8
 
 # The Wizard's "keep" switches; a clean reinstall decides every one of them itself.
-_KEEP_FLAGS = ('KEEPACCTMGR', 'KEEPPOVDATA', 'KEEPUMBRELLADATA', 'KEEPFENTASTICDATA', 'KEEPFAVS', 'KEEPSOURCES',
+_KEEP_FLAGS = ('KEEPPOVDATA', 'KEEPUMBRELLADATA', 'KEEPFENTASTICDATA', 'KEEPFAVS', 'KEEPSOURCES',
                'KEEPPROFILES', 'KEEPPLAYERCORE', 'KEEPADVANCED', 'KEEPGUISETTINGS', 'KEEPREPOS', 'KEEPSUPER',
                'KEEPWHITELIST', 'KEEPADDONS33DB')
 
 # (label, the flags it turns on). Nothing is pre-selected: a clean reinstall is clean unless the user says otherwise.
 KEEP_CHOICES = (
-    ('חשבונות והיסטוריה: Account Manager ו-POV (נשמרים התוספים והנתונים שלהם)', ('KEEPACCTMGR', 'KEEPPOVDATA')),
+    ('חשבונות והיסטוריה של POV (נשמרים התוסף והנתונים שלו)', ('KEEPPOVDATA',)),
     ('נתוני Umbrella (נשמרים התוסף והנתונים שלו)', ('KEEPUMBRELLADATA',)),
     ('רשימת הפרופילים (profiles.xml; התוכן של כל פרופיל נבנה מחדש)', ('KEEPPROFILES',)),
 )
@@ -197,6 +197,12 @@ def _reset_state():
         shutil.rmtree(config_apply._retained_dir(), ignore_errors=True)  # the new install retains a fresh verified pack
     except Exception as exc:
         logging.log('[Clean reinstall] retained config pack: {0}'.format(exc), level=xbmc.LOGWARNING)
+    for path in glob.glob(os.path.join(CONFIG.PLUGIN_DATA, 'accounts_mirror_*.json')):
+        # "This Umbrella login is our copy of POV's" is no longer known: POV starts empty and must not empty a kept Umbrella
+        try:
+            os.remove(path)
+        except OSError as exc:
+            logging.log('[Clean reinstall] account mirror state: {0}'.format(type(exc).__name__), level=xbmc.LOGWARNING)
     CONFIG.clear_setting('build')
     CONFIG.clear_setting('install')
     for key, value in (('installed', 'false'), ('config_applied_version', ''), ('fresh_build_auto_install_done', ''),

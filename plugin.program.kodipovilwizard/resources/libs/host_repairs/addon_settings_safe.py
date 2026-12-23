@@ -36,6 +36,15 @@
 # A key that appears only in the AFTER file is left alone: that is Kodi
 # materialising a default that was previously implicit, which changes nothing
 # the user would notice and is not ours to fight.
+#
+# LOGINS ARE THE EXCEPTION TO STEP 4. Tokens rotate on their own: POV and
+# Umbrella refresh them in the background, and a refresh retires the previous
+# refresh token at once. A login that changed while we were writing was changed
+# by its owner; putting the "old" value back would log the user out. So a
+# credential, its expiry and its account name (accounts_auth/services.
+# is_credential_id) are never restored.
+#
+# NO VALUE EVER REACHES THE LOG, old or new: setting ids and outcomes only.
 
 import os
 
@@ -58,6 +67,8 @@ try:
     from resources.libs.host_repairs import kodi_utils
 except Exception:
     kodi_utils = None
+
+from resources.libs.accounts_auth import services
 
 
 def _log(msg, level='INFO'):
@@ -170,8 +181,8 @@ def apply(addon_id, wanted, guard_property=None):
             addon.setSetting(key, value)
             changed.append(key)
         except Exception as e:
-            _log('{0}: could not set {1}: {2}'.format(addon_id, key, e),
-                 'WARNING')
+            _log('{0}: could not set {1} ({2})'.format(
+                addon_id, key, type(e).__name__), 'WARNING')
 
     if win is not None:
         # Belt and braces: whatever happened in the loop, the target's monitor
@@ -202,15 +213,22 @@ def apply(addon_id, wanted, guard_property=None):
         ours = set(k for k, _ in wanted)
         after = _read_values(path or _values_path(addon_id))
         if after is not None:
+            moved = []
             for key, old in before.items():
                 if key in ours:
                     continue
                 if key in after and after[key] != old:
+                    if services.is_credential_id(key):
+                        moved.append(key)
+                        continue
                     try:
                         addon.setSetting(key, old)
                         restored.append(key)
                     except Exception:
                         pass
+            if moved:
+                _log('{0}: {1} changed while we were writing -- a login, left '
+                     'as it is now'.format(addon_id, ', '.join(moved)))
             if restored:
                 _log('{0}: Kodi\'s settings round trip moved {1} setting(s) '
                      'we never named ({2}) -- restored to what the user had'
@@ -225,10 +243,6 @@ def apply(addon_id, wanted, guard_property=None):
                     stuck = [k for k in restored
                              if final.get(k) != before.get(k)]
                     if stuck:
-                        _log('{0}: could NOT restore {1} -- still reads {2}, '
-                             'the user had {3}'.format(
-                                 addon_id, ', '.join(stuck),
-                                 ', '.join(str(final.get(k)) for k in stuck),
-                                 ', '.join(str(before.get(k)) for k in stuck)),
-                             'WARNING')
+                        _log('{0}: could NOT restore {1}'.format(
+                            addon_id, ', '.join(stuck)), 'WARNING')
     return changed, restored, failed

@@ -106,56 +106,6 @@ def restore_umbrelladata():
     restore_db_files('plugin.video.umbrella', 'KEEPUMBRELLADATA', 'umbrella_db_files')
 
 
-def backup_acctmgrdata():
-    """
-    Backs up the entire addon_data folder for Account Manager Lite.
-    """
-    try:
-        addon_id = 'script.module.acctmgr'
-        is_exists = xbmc.getCondVisibility(f'System.HasAddon({addon_id})')
-        keep_enabled = getattr(CONFIG, 'KEEPACCTMGR', 'false') == 'true'
-        logging.log(f"[Install/Wipe] BEFORE Wipe - Is KEEPACCTMGR Enabled: {keep_enabled} | {addon_id} Exists: {is_exists}")
-
-        if keep_enabled and is_exists:
-            addon_data_dir = os.path.join(os.path.abspath(CONFIG.ADDON_DATA), addon_id)
-            dest_dir = os.path.join(os.path.abspath(CONFIG.HOME), 'My_Builds', 'acctmgr_data')
-
-            if os.path.exists(dest_dir):
-                shutil.rmtree(dest_dir, ignore_errors=True)
-
-            if os.path.exists(addon_data_dir):
-                shutil.copytree(addon_data_dir, dest_dir)
-                logging.log(f"[Install/Wipe] Copied entire {addon_id} directory to {dest_dir}")
-        else:
-            logging.log(f"[Install/Wipe] BEFORE Wipe - Skipping Saving {addon_id} Data.")
-    except Exception as e:
-        logging.log(f"[Install/Wipe] BEFORE Wipe - backup_acctmgrdata ERROR: {e}")
-
-
-def restore_acctmgrdata():
-    """
-    Restores the entire addon_data folder for Account Manager Lite.
-    """
-    try:
-        addon_id = 'script.module.acctmgr'
-        is_exists = xbmc.getCondVisibility(f'System.HasAddon({addon_id})')
-        keep_enabled = getattr(CONFIG, 'KEEPACCTMGR', 'false') == 'true'
-
-        if keep_enabled and is_exists:
-            addon_data_dir = os.path.join(os.path.abspath(CONFIG.ADDON_DATA), addon_id)
-            src_dir = os.path.join(os.path.abspath(CONFIG.HOME), 'My_Builds', 'acctmgr_data')
-
-            if os.path.exists(src_dir):
-                if os.path.exists(addon_data_dir):
-                    shutil.rmtree(addon_data_dir, ignore_errors=True)
-                shutil.move(src_dir, addon_data_dir)
-                logging.log(f"[Install/Wipe] Moved entire {addon_id} directory back to {addon_data_dir}")
-        else:
-            logging.log(f"[Install/Wipe] AFTER Wipe - Skipping Saving {addon_id} Data.")
-    except Exception as e:
-        logging.log(f"[Install/Wipe] AFTER Wipe - restore_acctmgrdata ERROR: {e}")
-
-
 def wipe():
     from resources.libs import db
     from resources.libs.common import logging
@@ -166,7 +116,6 @@ def wipe():
     # Modern Database Backups
     backup_povdata()
     backup_umbrelladata()
-    backup_acctmgrdata()
     fentastic_manager.backup_fentasticdata()
 
     exclude_dirs = getattr(CONFIG, 'EXCLUDES', [])
@@ -174,8 +123,6 @@ def wipe():
 
     # Protect ADDONS themselves from being wiped so we don't have to re-download them.
     # Note: this also saves addon_data folder in-place which we explicitly manage for db backups.
-    if getattr(CONFIG, 'KEEPACCTMGR', 'false') == 'true':
-        exclude_dirs.append('script.module.acctmgr')
     if getattr(CONFIG, 'KEEPPOVDATA', 'false') == 'true':
         exclude_dirs.append('plugin.video.pov')
     if getattr(CONFIG, 'KEEPUMBRELLADATA', 'false') == 'true':
@@ -293,7 +240,6 @@ def wipe():
     # Restore Modern Backups
     restore_povdata()
     restore_umbrelladata()
-    restore_acctmgrdata()
     # restore_fentasticdata() - Runs in extract.py instead to overlay on top of new skin extraction
 
 

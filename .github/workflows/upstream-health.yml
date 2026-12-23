@@ -2,7 +2,8 @@ name: Upstream repository health
 
 # repository.povil.upstream aggregates several third-party indexes. Kodi fails the WHOLE repository update when any one of them is
 # unreachable or malformed (so our own add-ons would stop updating too). This workflow finds out first.
-# It also fails when an upstream index carries an add-on id that is one of ours (it would replace our fork).
+# It also fails when an upstream index carries an add-on id that is one of ours (it would replace our fork), and when the current
+# POV or Umbrella no longer has a setting id or a route the Account Hub uses (check_accounts_schema.py; zips are read in memory).
 #
 # Scheduled workflows run on the default branch only, and GitHub pauses them after 60 days without repository activity.
 
@@ -15,6 +16,9 @@ on:
     paths:
       - "repository.povil.upstream/**"
       - ".github/scripts/check_upstreams.py"
+      - ".github/scripts/check_accounts_schema.py"
+      - "plugin.program.kodipovilwizard/resources/libs/accounts_auth/services.py"
+      - "plugin.program.kodipovilwizard/resources/libs/patches/pov_visibility_mgr.py"
       - ".github/workflows/upstream-health.yml"
 
 permissions:
@@ -34,3 +38,7 @@ jobs:
 
       - name: Check every upstream index
         run: python .github/scripts/check_upstreams.py
+
+      - name: Check the account settings and routes of POV and Umbrella
+        if: ${{ !cancelled() }}
+        run: python .github/scripts/check_accounts_schema.py

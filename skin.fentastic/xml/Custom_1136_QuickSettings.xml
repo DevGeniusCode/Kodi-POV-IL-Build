@@ -27,12 +27,10 @@
 						<onclick>Addon.OpenSettings(service.subtitles.kodipovilai)</onclick>
 					</item>
 					<item>
-						<!-- Connect accounts: Account Manager's main screen (its default.py with no action opens its settings). If it is not
-						     installed the Wizard route installs it first. -->
+						<!-- Connect accounts: the Wizard's Account Hub (debrid services, Trakt, MDBList, TMDb, Easynews) -->
 						<label>[COLOR blue][B]חיבור חשבונות[/B][/COLOR]</label>
 						<onclick>Dialog.Close(1136,true)</onclick>
-						<onclick condition="System.HasAddon(script.module.acctmgr)">RunAddon(script.module.acctmgr)</onclick>
-						<onclick condition="!System.HasAddon(script.module.acctmgr)">RunPlugin(plugin://plugin.program.kodipovilwizard/?mode=run_acctmgr)</onclick>
+						<onclick>RunPlugin(plugin://plugin.program.kodipovilwizard/?mode=account_hub)</onclick>
 					</item>
 					<include>changeplayer_osd</include>
 					<item>

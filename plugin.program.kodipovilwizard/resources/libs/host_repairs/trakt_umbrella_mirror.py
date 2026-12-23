@@ -5,13 +5,7 @@
 # Same shape as the MDBList mirror, and for the same reason: connecting Trakt
 # in this build connects POV, and Umbrella is left with nothing -- which is
 # also why Umbrella showed every episode unwatched while POV showed the
-# ticks. Account Manager exists to solve this, but its Trakt route ends in
-# os._exit(1) -- Kodi force-closes -- which its author confirms is deliberate
-# and is not going to change: AM rewrites the Trakt handling inside the
-# add-ons it supports, so they must be restarted to rebuild their Trakt
-# databases. Reasonable for AM; not something a build's main connect screen
-# can do. So this build routes Trakt to POV instead, and that left Umbrella
-# out.
+# ticks.
 #
 # Trakt is NOT like MDBList, though. An MDBList access token authenticates
 # the user and any client may present it, which is why simply handing POV's
@@ -31,11 +25,7 @@
 #         return traktId
 #
 # So we point Umbrella at POV's Trakt application through its own supported
-# setting and hand over POV's token. No source patch, nothing private:
-# Account Manager achieves the same end by REWRITING the client id inside
-# Umbrella's trakt.py, which is both more invasive and undone by the next
-# Umbrella update. This is the same arrangement, made through the switch
-# Umbrella put there for it.
+# setting and hand over POV's token. No source patch, nothing private.
 #
 # `trakt.authed.clientid` matters and is easy to miss. Umbrella compares it
 # against traktClientID() and treats a mismatch as "these credentials belong
@@ -43,9 +33,8 @@
 # will decide its own token is foreign and drop it.
 #
 # WHAT IS DELIBERATELY NOT WRITTEN:
-#   resume.source -- Account Manager writes it and Umbrella's own traktAuth
-#     writes it, but it is not declared in Umbrella's settings.xml, so the
-#     write is a no-op for all three of us. Umbrella reads scrobble.source
+#   resume.source -- Umbrella's own traktAuth writes it, but it is not
+#     declared in Umbrella's settings.xml, so the write is a no-op. Umbrella reads scrobble.source
 #     for resume points (player.py), which IS declared, and that is what we
 #     set instead. Writing a setting that does not exist is how the MDBList
 #     sync came to report success while doing nothing.
@@ -60,6 +49,18 @@
 # watched and unwatched indicators?"), and anything other than the shipped 0
 # is an answer somebody gave, so the "only from 0" rule is what protects it.
 # `first_connect` below survives for the log line and nothing else.
+#
+# THREE RULES THAT KEEP THE PAIR ALIVE.
+#   * Umbrella writes a refreshed login one setting at a time (token, refresh
+#     token, expiry last). A pass that lands in the middle sees a token it does
+#     not know. So a pair that differs and is not the copy we wrote is read
+#     again after three seconds, and Umbrella's token is only ever replaced by
+#     one that expires strictly later.
+#   * "The copy we wrote" is a short SHA-256 fingerprint in accounts_auth/
+#     mirror_state, never the tokens. It is also what lets a disconnect in POV
+#     empty Umbrella: our copy goes, a login of Umbrella's own stays.
+#   * A refresh token that is the literal '1' is a placeholder older account
+#     tools wrote, not a login: such a pair is neither handed over nor taken.
 
 try:
     import xbmcaddon
@@ -86,6 +87,8 @@ try:
 except Exception:
     umbrella_watch_source = None
 
+from resources.libs.accounts_auth import mirror_state, services
+
 
 POV_ADDON_ID = 'plugin.video.pov'
 
@@ -110,6 +113,11 @@ UMB_REFRESH = 'trakt.refreshtoken'
 UMB_EXPIRES = 'trakt.token.expires'
 
 UMBRELLA_GUARD_PROPERTY = 'umbrella.updateSettings'
+UMBRELLA_TOKEN_PROPERTY = 'umbrella.trakt.access_token'     # Umbrella reads this window property before the setting
+
+PLACEHOLDER_REFRESH = '1'
+SETTLE_SECONDS = 3
+PAIR = 'pair'       # the key of our fingerprint in mirror_state
 
 
 def _log(msg, level='INFO'):
@@ -156,6 +164,23 @@ def _same_expiry(a, b):
         return False
 
 
+def _settle_pause():
+    """Let a write of Umbrella's finish. False when Kodi is shutting down."""
+    try:
+        import xbmc
+        return not xbmc.Monitor().waitForAbort(SETTLE_SECONDS)
+    except Exception:
+        return False
+
+
+def _remember(token, refresh):
+    mirror_state.save(mirror_state.TRAKT, {PAIR: mirror_state.fingerprint(token, refresh)})
+
+
+def _is_ours(token, refresh):
+    return bool(token) and mirror_state.load(mirror_state.TRAKT).get(PAIR) == mirror_state.fingerprint(token, refresh)
+
+
 def _reader(addon_id):
     """A read function backed by ONE Addon object, for the life of this call.
 
@@ -184,12 +209,62 @@ def _reader(addon_id):
     return _get
 
 
+def _follow_disconnect(client_id):
+    """POV has no Trakt login. Empty Umbrella too when it holds the copy we gave it."""
+    if not mirror_state.load(mirror_state.TRAKT):
+        return 'no_token'       # nothing of ours is there; answered without opening Umbrella
+    if (services.read_values(POV_ADDON_ID) or {}).get(POV_TOKEN) != '':
+        return 'no_token'       # POV's file does not say "empty": missing, damaged, or written this moment
+    umbrella = _reader(UMBRELLA_ADDON_ID)
+    umb_token = umbrella(UMB_TOKEN)
+    if umb_token is None:
+        return 'no_umbrella'
+    if not _is_ours(umb_token, umbrella(UMB_REFRESH) or ''):
+        mirror_state.save(mirror_state.TRAKT, {})       # Umbrella has moved on to a login of its own
+        return 'no_token'
+    wanted = [(UMB_TOKEN, ''), (UMB_REFRESH, ''), (UMB_EXPIRES, ''), ('trakt.user.name', ''),
+              ('trakt.authed.clientid', ''), ('trakt.isauthed', 'false')]
+    if client_id and umbrella('trakt.clientid') == client_id:
+        # back to Umbrella's own Trakt application
+        wanted += [('traktuserkey.customenabled', 'false'), ('trakt.clientid', ''), ('trakt.clientsecret', '')]
+    if umbrella_watch_source is not None:
+        wanted += umbrella_watch_source.back_to_local(umbrella, umbrella_watch_source.TRAKT)
+    _changed, _restored, failed = addon_settings_safe.apply(
+        UMBRELLA_ADDON_ID, tuple(wanted), guard_property=UMBRELLA_GUARD_PROPERTY)
+    try:
+        import xbmcgui
+        xbmcgui.Window(10000).clearProperty(UMBRELLA_TOKEN_PROPERTY)
+    except Exception:
+        pass
+    if failed:
+        _log('disconnect did not stick ({0}) -- will retry'.format(', '.join(failed)), level='WARNING')
+        # A cleared token with a leftover beside it would no longer match the fingerprint: only the token decides
+        if UMB_TOKEN in failed:
+            return 'write_failed'
+    mirror_state.save(mirror_state.TRAKT, {})
+    if umbrella_watch_source is not None:
+        umbrella_watch_source.forget()
+    _log('Trakt was disconnected in POV -- Umbrella\'s copy is gone too')
+    return 'disconnected'
+
+
 def mirror():
     """Give Umbrella POV's Trakt authorisation, pointed at POV's Trakt app.
 
     Returns 'no_pov' | 'no_umbrella' | 'no_token' | 'incomplete'
     | 'unchanged' | 'mirrored' | 'adopted' | 'pov_writes_off'
-    | 'write_failed'. Never raises."""
+    | 'umbrella_newer' (Umbrella holds a different login that POV's does not
+    outlive: left alone) | 'disconnected' | 'aborted' | 'write_failed'.
+    Never raises."""
+    try:
+        return _mirror(settled=False)
+    except Exception as exc:
+        _log('failed: ' + type(exc).__name__, level='WARNING')
+        return 'write_failed'
+
+
+def _mirror(settled):
+    """One pass. `settled` = the pair Umbrella holds was already read twice, SETTLE_SECONDS apart."""
     if addon_settings_safe is None:
         return 'write_failed'
 
@@ -199,11 +274,11 @@ def mirror():
         return 'no_pov'
     if not token:
         # POV is not connected. Umbrella may hold a perfectly good
-        # authorisation of its own -- leave it alone. Checked before Umbrella
-        # is opened at all: on a box with no Trakt this is every pass, and it
-        # is the difference between one settings.xml reparse a minute and
-        # nine.
-        return 'no_token'
+        # authorisation of its own -- only the copy we gave it follows POV.
+        # Checked before Umbrella is opened at all: on a box with no Trakt
+        # this is every pass, and it is the difference between one
+        # settings.xml reparse a minute and nine.
+        return _follow_disconnect(pov(POV_CLIENT_ID))
 
     refresh = pov(POV_REFRESH)
     client_id = pov(POV_CLIENT_ID)
@@ -216,7 +291,7 @@ def mirror():
     if umb_token is None:
         return 'no_umbrella'
 
-    if not (refresh and client_id and client_secret):
+    if refresh == PLACEHOLDER_REFRESH or not (refresh and client_id and client_secret):
         # Without the application's own id and secret Umbrella cannot present
         # this token as POV, and without the refresh token it cannot survive
         # the first expiry. Half of this is worse than none of it.
@@ -252,7 +327,12 @@ def mirror():
     # retired refresh token looks fine until the first expiry, and then loses the authorisation.
     same = (umb_token == token and umb_refresh == refresh
             and _same_expiry(umb_expires, expires))
+    if umb_token and not same and not settled and not _is_ours(umb_token, umb_refresh):
+        if not _settle_pause():
+            return 'aborted'
+        return _mirror(settled=True)        # both sides again, from the disk
     adopt = (umb_token and not same and umb_refresh
+             and umb_refresh != PLACEHOLDER_REFRESH
              and umbrella('trakt.authed.clientid') == client_id
              and _newer(umb_expires, expires))
     # The switch forbids the write to POV, and it does NOT permit the opposite
@@ -283,9 +363,20 @@ def mirror():
             _log('could not adopt Umbrella\'s refreshed Trakt token ({0})'
                  .format(', '.join(failed)), level='WARNING')
             return 'write_failed'
+        _remember(umb_token, umb_refresh)
         _log('adopted the Trakt token Umbrella refreshed -- POV\'s copy was '
              'the stale one', level='INFO')
         return 'adopted'
+
+    # A different login that POV's does not outlive stays where it is, like the
+    # stale case above: no token work, the watch source as usual. An expiry that
+    # is missing or not a number belongs to no live login and protects nothing.
+    held = bool(not stale and umb_token and not same and _newer(umb_expires, 0)
+                and not _newer(expires, umb_expires))
+    if same:
+        _remember(token, refresh)
+    no_token_work = stale or held
+    outcome = 'pov_writes_off' if stale else 'umbrella_newer' if held else 'unchanged'
 
     # Which service Umbrella should READ watched state from. Trakt only
     # claims it when MDBList has not -- both settings are a single choice and
@@ -298,18 +389,18 @@ def mirror():
         src, settle_keys = umbrella_watch_source.pairs(
             umbrella, umbrella_watch_source.TRAKT)
 
-    if (stale or same) and not src:
+    if (no_token_work or same) and not src:
         # Nothing to write, but the look at the watch-source settings still
         # counts -- see the same branch in mdblist_umbrella_mirror for why
         # skipping it here would quietly re-claim a setting the user moved
         # back to Local.
         if settle_keys and umbrella_watch_source is not None:
             umbrella_watch_source.settle(settle_keys)
-        return 'pov_writes_off' if stale else 'unchanged'
+        return outcome
 
     first_connect = not umb_token
 
-    wanted = [] if stale else [
+    wanted = [] if no_token_work else [
         # The application first, then the switch that makes Umbrella use it:
         # the token is only meaningful once Umbrella is identifying itself as
         # POV's app.
@@ -341,10 +432,11 @@ def mirror():
         return 'write_failed'
     if settle_keys and umbrella_watch_source is not None:
         umbrella_watch_source.settle(settle_keys)
+    if no_token_work:
+        return outcome
+    _remember(token, refresh)
     if not changed:
-        return 'pov_writes_off' if stale else 'unchanged'
-    if stale:
-        return 'pov_writes_off'
+        return 'unchanged'
     _log('Umbrella now shares POV\'s Trakt authorisation{0}'.format(
         ' (and takes watched state from it)' if first_connect else ''),
         level='INFO')

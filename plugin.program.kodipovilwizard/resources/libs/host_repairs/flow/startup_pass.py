@@ -129,7 +129,7 @@ def _run_build_startup_repairs():
         # Kodi return empty/default values and refuse every attempted repair;
         # for source search that looks exactly like a disconnected debrid and
         # ends in "No External Scrapers Enabled" / "No Results".  Recover the
-        # document (and Account Manager's canonical AllDebrid token) first.
+        # document first (it then fills Umbrella's static logins from POV).
         _maybe_repair_addon_settings_integrity,
         # BEFORE EVERYTHING, because it is racing a clock we do not control.
         # POV runs its own ReuseLanguageInvokerCheck a few seconds into its
@@ -163,7 +163,7 @@ def _run_build_startup_repairs():
         # them, so POV never shows its mismatch dialog. Do not move it down on
         # the strength of the old sentence.
         _maybe_patch_pov_language_invoker,
-        # Gemini's icon for Account Manager's service list lives in POV's media folder (one file copy).
+        # Gemini's icon, next to POV's own service icons in POV's media folder (one file copy).
         _maybe_install_pov_gemini_icon,
         # AF3's compact 32-bit rows read these local shortcut folders. Seed or
         # upgrade them before AF3 exposes the rows, so a fresh profile cannot

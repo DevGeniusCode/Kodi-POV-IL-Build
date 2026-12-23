@@ -35,9 +35,8 @@ from resources.libs.provisioning import repo_bootstrap
 from resources.libs.provisioning import update_window
 from resources.libs.skins import skin_catalog
 
-# Third-party content add-ons, provisioned by a fresh install and healed at every start. script.module.acctmgr comes from
-# Zaxxon709 through our filtered index in repository.povil.upstream; the others come from repository.povil.upstream or Kodi's
-# official repository.
+# Third-party content add-ons, provisioned by a fresh install and healed at every start. They come from
+# repository.povil.upstream or Kodi's official repository.
 #
 # plugin.video.youtube is in BOTH: Kodi's official repository and the Umbrella index inside repository.povil.upstream (a copy with an
 # "a" version suffix). Kodi installs the highest version of an id across the repositories, so it comes from whichever is newer; on a
@@ -47,7 +46,6 @@ from resources.libs.skins import skin_catalog
 # add-ons and skins" screen (addons/otaku.py, addons/umbrella.py). Keeping them out of this list also keeps heal_missing_addons()
 # from putting them back after the user removed them. Their baked settings are still seeded by the config pack.
 PROVISION_IDS = [
-    'script.module.acctmgr',            # <- repository.povil.upstream (Zaxxon709, filtered index; its zips stay on their server)
     'plugin.video.pov',                 # <- repository.povil.upstream (kodifitzwell; patched at runtime)
     'plugin.video.idanplus',            # <- repository.povil.upstream (Fishenzon)
     'plugin.video.youtube',             # <- the higher version of Kodi's official repository and repository.povil.upstream (Umbrella index copy)
@@ -56,7 +54,6 @@ PROVISION_IDS = [
 ]
 
 CORE_PROVISION_IDS = (
-    'script.module.acctmgr',
     'plugin.video.pov',
     'plugin.video.idanplus',
     'plugin.video.youtube',
@@ -98,7 +95,6 @@ DISPLAY_NAMES = {
     'plugin.video.umbrella': 'Umbrella',
     'plugin.video.otaku': 'Otaku (אנימה)',
     'script.module.cocoscrapers': 'CocoScrapers',
-    'script.module.acctmgr': 'מנהל חשבונות',
     'resource.language.he_il': 'שפה עברית',
     'script.xbmc.unpausejumpback': 'חזרה לאחור בהמשך הצפייה',
     'plugin.program.autocompletion': 'השלמה אוטומטית',
@@ -301,7 +297,7 @@ def install_native(ids, per_addon_timeout=240, progress=None, view=None, ticker=
 def provision(ids=None, per_addon_timeout=60, progress=None, view=None):
     """Make sure the repositories exist, then install `ids` (default PROVISION_IDS) natively. True when all are present.
 
-    Used by the optional add-ons, the skin installs, Account Manager and the healing pass. With a `view` (the branded install
+    Used by the optional add-ons, the skin installs and the healing pass. With a `view` (the branded install
     window) it plans one row per add-on and reports the stage."""
     ids = list(ids) if ids is not None else list(PROVISION_IDS)
     logging.log("[Provisioning] provisioning {0}".format(ids), level=xbmc.LOGINFO)

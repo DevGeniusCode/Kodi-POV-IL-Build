@@ -85,7 +85,6 @@ def import_save_data():
         logging.log_notify(CONFIG.ADDONTITLE, f"[COLOR {CONFIG.COLOR2}]Import Data Error![/COLOR]")
         return
 
-    acctmgr = os.path.join(TEMP, 'acctmgr')
     pov = os.path.join(TEMP, 'pov')
     umbrella = os.path.join(TEMP, 'umbrella')
     fentastic = os.path.join(TEMP, 'fentastic')
@@ -98,10 +97,6 @@ def import_save_data():
                              yeslabel="[B][COLOR springgreen]Overwrite All[/COLOR][/B]",
                              nolabel="[B][COLOR red]No Ask[/COLOR][/B]")
     
-    if os.path.exists(acctmgr):
-        x += 1
-        _copy_folder_contents(acctmgr, os.path.join(CONFIG.ADDON_DATA, 'script.module.acctmgr'), overwrite, dialog)
-        
     if os.path.exists(pov):
         x += 1
         _copy_folder_contents(pov, os.path.join(CONFIG.ADDON_DATA, 'plugin.video.pov', 'databases'), overwrite, dialog)
@@ -158,10 +153,6 @@ def export_save_data():
     
     zipf = zipfile.ZipFile(tempzip, mode='w', allowZip64=True)
     
-    # Account Manager Lite
-    if getattr(CONFIG, 'KEEPACCTMGR', 'false') == 'true':
-        _add_folder_to_zip(zipf, os.path.join(CONFIG.ADDON_DATA, 'script.module.acctmgr'), 'acctmgr')
-        
     # POV Databases
     if getattr(CONFIG, 'KEEPPOVDATA', 'false') == 'true':
         _add_folder_to_zip(zipf, os.path.join(CONFIG.ADDON_DATA, 'plugin.video.pov', 'databases'), 'pov')

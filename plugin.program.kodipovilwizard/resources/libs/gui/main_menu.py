@@ -58,8 +58,8 @@ class MainMenu:
                 # KODI-POV-IL OPTIONAL ADD-ONS AND SKINS (Umbrella, Otaku, on-demand skins; see addons/optional.py)
                 directory.add_dir('תוספים וסקינים אופציונליים', {'mode': 'optional'}, icon=CONFIG.ICONBUILDS, themeit=CONFIG.THEME1)
                 ##############################################################################################
-                # KODI-POV-IL ACCOUNT MANAGER PILOT (opt-in; see accounts_auth/acctmgr.install_acctmgr_pilot)
-                directory.add_dir('חיבור שירותים (Account Manager)', {'mode': 'run_acctmgr'}, icon=CONFIG.ICONMAINT, themeit=CONFIG.THEME1)
+                # KODI-POV-IL ACCOUNT HUB (connect debrid services, Trakt, MDBList ...; see accounts_auth/hub.py)
+                directory.add_file('חיבור חשבונות ושירותים', {'mode': 'account_hub'}, icon=CONFIG.ICONMAINT, themeit=CONFIG.THEME1)
                 ##############################################################################################
                 
             from resources.libs.gui.build_menu import BuildMenu

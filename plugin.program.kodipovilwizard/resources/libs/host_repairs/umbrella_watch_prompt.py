@@ -11,8 +11,8 @@
 #
 # Three attempts were made to answer that question by inference, from a
 # reconnect signal, and every one of them fired without a human doing anything
-# and silently reverted somebody's choice. The measured signal in
-# pov_services_patcher covers the case where the user does go and reconnect.
+# and silently reverted somebody's choice. The Account Hub covers the case
+# where the user does go and reconnect.
 # This covers the rest, and it does it by ASKING rather than deciding -- which
 # is the honest response to a question that cannot be answered from the state.
 #

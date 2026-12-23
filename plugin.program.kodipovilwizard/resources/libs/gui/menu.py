@@ -285,7 +285,6 @@ def save_menu():
     off = '[COLOR red]OFF[/COLOR]'
 
     # Check new config keys (defaulting to false if not set yet)
-    acctmgrdata = 'true' if getattr(CONFIG, 'KEEPACCTMGR', 'false') == 'true' else 'false'
     povdata = 'true' if getattr(CONFIG, 'KEEPPOVDATA', 'false') == 'true' else 'false'
     umbrelladata = 'true' if getattr(CONFIG, 'KEEPUMBRELLADATA', 'false') == 'true' else 'false'
 
@@ -300,7 +299,6 @@ def save_menu():
     directory.add_file('- לחץ להפעלה או ביטול של ההגדרה -', themeit=CONFIG.THEME3)
 
     # New Targeted Backup Toggles
-    directory.add_file('Account Manager Lite שמירת נתוני: {0}'.format(acctmgrdata.replace('true', on).replace('false', off)), {'mode': 'togglesetting', 'name': 'keepacctmgr'}, icon=CONFIG.ICONSAVE, themeit=CONFIG.THEME1)
     directory.add_file('POV שמירת נתוני: {0}'.format(povdata.replace('true', on).replace('false', off)), {'mode': 'togglesetting', 'name': 'keeppovdata'}, icon=CONFIG.ICONSAVE, themeit=CONFIG.THEME1)
     directory.add_file('Umbrella שמירת נתוני: {0}'.format(umbrelladata.replace('true', on).replace('false', off)), {'mode': 'togglesetting', 'name': 'keepumbrelladata'}, icon=CONFIG.ICONSAVE, themeit=CONFIG.THEME1)
 
@@ -320,28 +318,6 @@ def save_menu():
         directory.add_file('ייצוא רשימת הרחבות שמורות', {'mode': 'whitelist', 'name': 'export'}, icon=CONFIG.ICONSAVE, themeit=CONFIG.THEME1)
 
     directory.add_file('Addons33.db שמירת: {0}'.format(addons33db.replace('true', on).replace('false', off)), {'mode': 'togglesetting', 'name': 'keepaddons33db'}, icon=CONFIG.ICONSAVE, themeit=CONFIG.THEME1)
-
-def acctmgr_menu():
-    """Generates a dedicated Account Manager submenu."""
-    directory.add_file('[B]הפעלת (Account Manager)[/B]', {'mode': 'run_acctmgr'}, icon=CONFIG.ICONMAINT, themeit=CONFIG.THEME1)
-    directory.add_separator()
-
-    # Authorize
-    directory.add_file('Authorize Trakt', {'mode': 'run_acctmgr', 'action': 'traktAuth'}, icon=CONFIG.ICONTRAKT, themeit=CONFIG.THEME1)
-    directory.add_file('Authorize Real-Debrid', {'mode': 'run_acctmgr', 'action': 'realdebridAuth'}, icon=CONFIG.ICONDEBRID, themeit=CONFIG.THEME1)
-    directory.add_file('Authorize TorBox', {'mode': 'run_acctmgr', 'action': 'torboxAuth'}, icon=CONFIG.ICONDEBRID, themeit=CONFIG.THEME1)
-    directory.add_file('Authorize All-Debrid', {'mode': 'run_acctmgr', 'action': 'alldebridAuth'}, icon=CONFIG.ICONDEBRID, themeit=CONFIG.THEME1)
-
-    directory.add_separator()
-
-    # ReSync
-    directory.add_file('ReSync Trakt', {'mode': 'run_acctmgr', 'action': 'traktReSync'}, icon=CONFIG.ICONTRAKT, themeit=CONFIG.THEME1)
-    directory.add_file('ReSync TorBox', {'mode': 'run_acctmgr', 'action': 'torboxReSync'}, icon=CONFIG.ICONDEBRID, themeit=CONFIG.THEME1)
-
-    directory.add_separator()
-
-    # Revoke
-    directory.add_file('[COLOR red]Revoke All Services[/COLOR]', {'mode': 'run_acctmgr', 'action': 'allRevoke'}, icon=CONFIG.ICONMAINT, themeit=CONFIG.THEME1)
 
 def enable_addons(all=False):
     from resources.libs.common import tools

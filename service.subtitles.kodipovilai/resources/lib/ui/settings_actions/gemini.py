@@ -100,6 +100,8 @@ def _gemini_menu_existing(gemini, gemini_pair, current_key):
             dialogs_title(), 'למחוק את ה-Gemini API key?')
         if confirm:
             settings.set_setting('api_key', '')
+            from resources.lib.core import gemini_state
+            gemini_state.publish()
             kodi.notify('Gemini key נמחק', time_ms=3000)
 
 
@@ -479,6 +481,8 @@ def _test_save_or_retry(gemini, api_key, retry_cb):
                 'נסה לסגור את Kodi לחלוטין ולהפעיל מחדש, ואז לחזור '
                 'לכאן ולהריץ שוב את ההתאמה.')
             return 'cancel'
+        from resources.lib.core import gemini_state
+        gemini_state.publish(True)
         xbmcgui.Dialog().ok(
             'Gemini AI',
             '✓ החיבור הצליח. מודל: {0}\n\n'

@@ -142,10 +142,10 @@ def _reader(addon_id):
 def mirror(reclaim=False):
     """Give Umbrella whatever MDBList access token POV currently holds.
 
-    `reclaim` comes from exactly one place: POV's Connect Services row, which
-    measures the token across POV's own set() and so can tell a real
-    authorisation from a declined dialog. The timer and the startup pass never
-    pass it, and nothing else may.
+    `reclaim` means a person has just asked for this service: the Account Hub
+    passes it right after a successful MDBList login and from "sync now"
+    (accounts_auth/auth_flows._mirror, accounts_auth/hub.sync_all_now). The
+    timer and the startup pass never pass it, and nothing else may.
 
     Returns 'no_pov' | 'no_umbrella' | 'no_token' | 'api_key_only'
     | 'unchanged' | 'mirrored' | 'write_failed'. Never raises."""

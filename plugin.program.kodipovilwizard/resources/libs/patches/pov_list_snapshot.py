@@ -43,15 +43,15 @@ import zlib
 import sys
 import time
 
-FORMAT = 5
+FORMAT = 6
 SUFFIX = '.snap'
 # A file written this recently may be written again within the same tick of
 # its modification time, so its time proves nothing yet.
 FRESH_STAT_S = 2.0
 # POV's own menus (genres, years, networks, "My content", the main menus,
 # shortcut folders): what skins open as categories. Built from POV's menu
-# database, its settings and the account manager's (the Wizard hides rows of
-# services that are not connected); the years list follows the date.
+# database and its settings (the Wizard hides rows of services that are not
+# connected); the years list follows the date.
 NAVIGATOR_MODES = frozenset((
     'navigator.main', 'navigator.genres', 'navigator.years', 'navigator.networks',
     'navigator.anime_genres', 'navigator.anime_years', 'navigator.my_content',
@@ -66,7 +66,6 @@ META_DB = 'metacache.db'
 ROUTES = frozenset(('build_movie_list', 'build_tvshow_list',
                     'build_next_episode', 'build_in_progress_episode')) | NAVIGATOR_MODES | SHOW_MODES
 NAVIGATOR_DB = 'navigator.db'
-ACCTMGR_SETTINGS = os.path.join(os.pardir, 'script.module.acctmgr', 'settings.xml')
 GENERAL_TTL_S = 3 * 3600
 PERSONAL_TTL_S = 30 * 60
 # Shown at once up to a week old (rebuilt right after when old): people come
@@ -85,7 +84,7 @@ WATCH_TABLES = ('watched_status', 'progress', 'dropped', 'favorites')
 HASHED_FILES = ('settings.xml', 'povil_dropped_trakt.json', 'povil_dropped_mdblist.json')
 # Sizes and times of every file above (and POV's list cache): unchanged files
 # mean unchanged dependencies, without opening a database.
-STAT_FILES = HASHED_FILES + (ACCTMGR_SETTINGS,) + tuple(
+STAT_FILES = HASHED_FILES + tuple(
     name + suffix for name in WATCH_DBS + ('maincache.db', NAVIGATOR_DB, META_DB)
     for suffix in ('', '-wal'))
 # profile_age_guard's files (a test keeps these equal to its constants).
@@ -384,8 +383,6 @@ def _dep_file(key):
     """The file a dependency is read from (its -wal file counts too)."""
     if key in ('list', 'tmdblist'):
         return 'maincache.db'
-    if key == 'acctmgr':
-        return ACCTMGR_SETTINGS
     return key.split(':')[0]
 
 
@@ -434,14 +431,6 @@ def _deps(profile, params, keep=None, fresh=None):
     if (params.get('mode') or '').startswith('navigator.'):
         out[NAVIGATOR_DB] = keep[NAVIGATOR_DB] if reuse(NAVIGATOR_DB) else _rows_crc(
             os.path.join(profile, NAVIGATOR_DB), 'navigator')
-        if reuse('acctmgr'):
-            out['acctmgr'] = keep['acctmgr']
-        else:
-            try:
-                with open(os.path.join(profile, ACCTMGR_SETTINGS), 'rb') as fh:
-                    out['acctmgr'] = _crc(fh.read())
-            except OSError:
-                out['acctmgr'] = None
     if params.get('mode') in SHOW_MODES:
         out[META_DB] = keep[META_DB] if reuse(META_DB) else _show_meta(
             os.path.join(profile, META_DB), params)

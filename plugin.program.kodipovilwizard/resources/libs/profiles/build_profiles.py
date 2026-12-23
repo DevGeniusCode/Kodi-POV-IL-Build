@@ -135,7 +135,7 @@ def prepare_first_login():
             continue
     # Enable the installed build and its dependency closure, not arbitrary
     # third-party services the master may have intentionally disabled.
-    build_addons = ('script.module.acctmgr', 'plugin.video.umbrella',
+    build_addons = ('plugin.video.umbrella',
                     'plugin.video.idanplus', 'plugin.video.youtube',
                     'plugin.video.themoviedb.helper', 'resource.language.he_il',
                     'skin.estuary', 'skin.fentastic', 'repository.kodipovil')

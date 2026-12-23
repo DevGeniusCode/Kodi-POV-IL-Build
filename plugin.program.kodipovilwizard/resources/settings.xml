@@ -11,7 +11,6 @@
         <setting id="notify" type="bool" label="כבה התראות בהפעלה" default="false" visible="false"/>
         <setting id="noteid" type="number" label="התראה אחרונה" visible="true" default="0" enable="false"/>
         <setting id="notedismiss" type="bool" label="הזכר מאוחר יותר" visible="false" />
-        <setting id="acctmgr_auto" type="text" label="Account Manager auto-install" default="" visible="false" enable="false"/>
         <setting id="build_skin_switch_notifcation_dismiss" type="bool" label="הצגת חלון מידע על החלפת סקין לאחר התקנה ראשונית של הבילד" default="false" visible="false" />
         <setting type="lsep" label="הצג בילדים:"/>
         <setting id="show20" type="bool" label="הצג בילדים לקודי 20 (Nexus)" default="true"/>
@@ -91,7 +90,6 @@
 
     <category label="הגדרות התקנה ושמירת נתונים">
         <setting type="lsep" label="שמירת נתוני הרחבות בזמן התקנת בילד:"/>
-        <setting id="keepacctmgr" type="bool" label="שמור נתוני חשבונות (Account Manager Lite)" default="true"/>
         <setting id="keeppovdata" type="bool" label="שמור היסטוריה ומועדפים (POV)" default="true"/>
         <setting id="keepumbrelladata" type="bool" label="שמור היסטוריה ומועדפים (Umbrella)" default="true"/>
         <setting id="keepfentasticdata" type="bool" label="שמור הגדרות ועיצוב סקין FENtastic" default="true"/>

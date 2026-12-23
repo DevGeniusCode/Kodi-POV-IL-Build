@@ -50,8 +50,6 @@ REQUIRED = frozenset({
     "plugin.video.otaku",
     "skin.arctic.fuse.3",
     "script.skinvariables",
-    "script.module.acctmgr",
-    "script.module.acctvwr",
 })
 
 UA = {"User-Agent": "Mozilla/5.0 (kodi-povil-upstream-check)"}

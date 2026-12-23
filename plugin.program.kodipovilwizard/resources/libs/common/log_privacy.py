@@ -23,7 +23,38 @@ _MEDIA = r'mkv|mp4|m4v|avi|mov|wmv|webm|m2ts|iso|flv'
 _END = r'[^\s"\'<>|\\]'
 _OCTET = r'(?:25[0-5]|2[0-4]\d|1?\d?\d)'
 
+# Setting ids of POV 6.12.12 and Umbrella 6.8.04 whose value is a login, its expiry or the viewer's account name. Every id of
+# accounts_auth/services.ALL_CREDENTIAL_IDS must match (a unit test checks it); the list is repeated here because this file runs alone.
+_SETTINGS = '|'.join([re.escape(name) for name in (
+    # POV
+    'tb.token', 'tb.account_id', 'ad.token', 'ad.account_id', 'pm.token', 'pm.account_id', 'oc.token', 'oc.account_id',
+    'rd.token', 'rd.refresh', 'rd.secret', 'rd.client_id', 'rd.account_id', 'easynews_user', 'easynews_password',
+    'trakt.token', 'trakt.refresh', 'trakt.expires', 'trakt.client_id', 'trakt.client_secret', 'trakt_user',
+    'mdblist.token', 'mdblist.refresh', 'mdblist.expires', 'mdblist.client_id', 'mdblist_user',
+    'tmdb.token', 'tmdb.account_id', 'tmdb.session_id', 'tmdb.session_account_id', 'tmdb.username', 'tmdb_read_token',
+    # Umbrella
+    'torboxtoken', 'torbox.username', 'alldebridtoken', 'alldebridusername', 'premiumizetoken', 'premiumizeusername',
+    'offcloudtoken', 'offcloud.username', 'easynews.user', 'easynews.password', 'realdebridtoken', 'realdebridrefresh',
+    'realdebridsecret', 'realdebrid.clientid', 'realdebridusername', 'trakt.user.token', 'trakt.refreshtoken', 'trakt.clientsecret',
+    'trakt.clientid', 'trakt.authed.clientid', 'trakt.token.expires', 'trakt.user.name', 'trakt.isauthed', 'mdblist.refresh.token',
+    'tmdb.v4.accesstoken', 'tmdb.v4.accountid', 'tmdb.v4.readtoken', 'tmdb.sessionid', 'tmdb.apikey', 'tmdbusername', 'tmdbpassword',
+)] + [
+    # any other id of theirs with a telling name (simkltoken, scrob.accesstoken, custom.clientsecret, opensubspassword ...)
+    r'[\w.]*(?:token|secret|password|passwd|apikey|api_key|session_?id)',
+])
+
 _RULES = tuple((re.compile(pattern, flags), new) for pattern, flags, new in (
+    # a stored setting: <setting id="tb.token">value</setting>, and the older value="..." attribute on either side of the id
+    (r'(<setting\b[^>]*?\bid=["\'](?:%s)["\'][^>]*(?<!/)>)[^<]+' % _SETTINGS, re.I, r'\1' + HIDDEN),
+    (r'(<setting\b[^>]*?\bid=["\'](?:%s)["\'][^>]*?\b(?:value|default)=)(["\']).*?\2' % _SETTINGS, re.I, r'\1\2' + HIDDEN + r'\2'),
+    (r'(<setting\b[^>]*?\bvalue=)(["\'])[^"\']*\2(?=[^>]*?\bid=["\'](?:%s)["\'])' % _SETTINGS, re.I, r'\1\2' + HIDDEN + r'\2'),
+    # "tb.token": "value" (JSON, a Python dict or a (key, value) pair), the same escaped inside a string, and a bare number
+    (r'(["\'](?:%s)["\']\s*[:,=]\s*[bu]?)(["\'])(?:\\.|(?!\2)[^\\])+' % _SETTINGS, re.I, r'\1\2' + HIDDEN),
+    (r'(\\+["\'](?:%s)\\+["\']\s*[:,=]\s*\\+["\']).+?(?=\\+["\'])' % _SETTINGS, re.I, r'\1' + HIDDEN),
+    (r'(["\'](?:%s)["\']\s*[:=]\s*)(?!None\b|null\b)[^\s"\'\\,}\])]+' % _SETTINGS, re.I, r'\1' + HIDDEN),
+    # tb.token=value and tb.token: value, quoted or not
+    (r'(?<![\w.])((?:%s)\s*[=:]\s*)(["\'])(?:\\.|(?!\2)[^\\])+' % _SETTINGS, re.I, r'\1\2' + HIDDEN),
+    (r'(?<![\w.])((?:%s)[ \t]*[=:][ \t]*)(?!%s)[^\s"\'<>&]+' % (_SETTINGS, HIDDEN), re.I, r'\1' + HIDDEN),
     # user:password@host
     (r'(://)[^/\s:@"\'<>]+:[^/\s@"\'<>]+@', 0, r'\1' + HIDDEN + '@'),
     (r'<(user|pass)>.+?</\1>', re.I, r'<\1>' + HIDDEN + r'</\1>'),

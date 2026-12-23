@@ -13,7 +13,7 @@ import threading
 
 
 def _maybe_patch_umbrella():
-    """Hebrew menu strings, the Account Manager label mirror, the POV -> Umbrella authorisation mirrors and the two
+    """Hebrew menu strings, the POV -> Umbrella login mirrors and the two
     runtime source edits for Umbrella (the opt-in pilot add-on). Instant no-op for everyone who never installed it."""
     try:
         from resources.libs.host_repairs import kodi_utils
@@ -30,15 +30,10 @@ def _maybe_patch_umbrella():
                 'installed', level='INFO')
     except Exception:
         pass
-    # Account Manager Lite (the other opt-in pilot) trips over the same locale-folder fallback, and the labels it loses
-    # are Authorize, Username, Password and API Key -- the controls a user has to press to connect an account.
-    # No-op for anyone who never installed it.
+    # The logins that never rotate (TorBox, AllDebrid, Premiumize, Offcloud, Easynews). It logs its own outcome.
     try:
-        from resources.libs.host_repairs import legacy_lang_mirror
-        if legacy_lang_mirror.mirror('script.module.acctmgr') == 'patched':
-            kodi_utils.log(
-                'legacy_lang_mirror: Account Manager Lite labels will render',
-                level='INFO')
+        from resources.libs.accounts_auth import static_mirror
+        static_mirror.sync()
     except Exception:
         pass
     # Keep Umbrella on whatever MDBList and Trakt authorisations POV currently holds. POV owns the refreshing -- only its
@@ -133,13 +128,13 @@ def _start_service_mirror_keeper(monitor):
     mdbl_refresh(): another injection into somebody else's file, to achieve
     what a cheap poll already achieves, is surface area for no gain.
 
-    Every minute, not every quarter of an hour, and that is what makes a
-    fresh connect land. MDBList gets an instant push -- POV's Connect
-    Services row fires our mirror the moment it returns -- but Trakt has no
-    such hook, and wiring one means wrapping another class on the screen
-    that takes the whole of Connect Services down if it raises. A minute of
-    lag is worth more than that risk. In the steady state a pass is a
-    handful of getSetting calls and no writes at all.
+    Every minute, not every quarter of an hour. The Account Hub pushes a
+    fresh connect at once (accounts_auth/auth_flows); this is what lands one
+    made on POV's own screen, and every rotation. In the steady state a pass
+    is a handful of reads and no writes at all.
+
+    The static logins (accounts_auth/static_mirror) go along: they never
+    rotate, but they are connected, replaced and disconnected in POV too.
 
     MDBLIST BEFORE TRAKT, and the startup pass in _maybe_patch_umbrella_
     language uses the same order for the same reason: both claim the same
@@ -156,6 +151,10 @@ def _start_service_mirror_keeper(monitor):
         from resources.libs.host_repairs import umbrella_watch_prompt
     except Exception:
         umbrella_watch_prompt = None
+    try:
+        from resources.libs.accounts_auth import static_mirror
+    except Exception:
+        static_mirror = None
 
     def _loop():
         try:
@@ -171,6 +170,8 @@ def _start_service_mirror_keeper(monitor):
                         trakt_umbrella_mirror.mirror()
                     except Exception:
                         pass
+                if static_mirror is not None:
+                    static_mirror.sync()        # never raises
                 # Deliberately in the keeper and not in the startup steps:
                 # it can put a dialog on screen, and boot is already crowded
                 # with them. By the first tick the splash is long gone.

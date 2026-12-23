@@ -11,19 +11,16 @@
       separate from repository.povil: our own add-ons never depend on these servers.
       .github/workflows/upstream-health.yml checks every URL below daily.
     * The checksum is only VERIFIED when <checksum verify="..."> is set. It is NOT set on any block that points at a server we
-      do not control: a stale checksum there would fail the whole repository (Fishenzon's addons.xml.md5 is stale today). The
-      one block that points at OUR site (upstream/zaxxon709, below) sets verify="sha256": we write that checksum ourselves.
+      do not control: a stale checksum there would fail the whole repository (Fishenzon's addons.xml.md5 is stale today).
     * Version ranges compare against the Kodi add-on API version: omega starts at 20.90.0 (Omega alpha); Piers and later are
       covered by open-ended ranges. Dead per-version indexes (jurialmunkey leia / matrix) are left out.
     * Same id in several <dir>s: the highest version wins. NEVER add an index that carries an id of ours (skin.fentastic,
-      script.fentastic.helper, script.module.acctmgr, ...): .github/scripts/check_upstreams.py fails on such a collision.
+      script.fentastic.helper, ...): .github/scripts/check_upstreams.py fails on such a collision.
 
   LEFT OUT ON PURPOSE:
-    * Zaxxon709's own index as a whole: it carries skin.fentastic 100.0.35b and script.fentastic.helper 100.6.29b, which would
-      replace our forks. Block 7 below uses a CI-FILTERED copy of it instead (gen_repo.py, FILTERED_UPSTREAMS).
     * kodiyashimaru (second kodifitzwell mirror): its index is empty.
 -->
-<addon id="repository.povil.upstream" name="Kodi POV IL Upstream Repository" version="1.0.0" provider-name="DevGeniusCode">
+<addon id="repository.povil.upstream" name="Kodi POV IL Upstream Repository" version="1.0.1" provider-name="DevGeniusCode">
     <extension point="xbmc.addon.repository" name="Kodi POV IL Upstream Repository">
 
         <!-- 1. POV (plugin.video.pov, script.module.magneto): kodifitzwell. -->
@@ -79,21 +76,11 @@
             <datadir zip="true">https://raw.githubusercontent.com/jurialmunkey/repository.jurialmunkey/master/omega/zips/</datadir>
         </dir>
 
-        <!-- 7. Account Manager (script.module.acctmgr, script.module.acctvwr): Zaxxon709.
-             <info>/<checksum> point at OUR filtered copy of their index (only those two add-ons; gen_repo.py fetches their index at
-             build time and, when their server is down, republishes the copy of the previous deploy). <datadir> points straight at
-             THEIR zip server, so Kodi downloads the zips from them and none of their code is stored by us. -->
-        <dir>
-            <info compressed="false">https://devgeniuscode.github.io/Kodi-POV-IL-Build/upstream/zaxxon709/addons.xml</info>
-            <checksum verify="sha256">https://devgeniuscode.github.io/Kodi-POV-IL-Build/upstream/zaxxon709/addons.xml.sha256</checksum>
-            <datadir zip="true">https://raw.githubusercontent.com/Zaxxon709/zaxxon/main/zips/</datadir>
-        </dir>
-
     </extension>
     <extension point="xbmc.addon.metadata">
         <summary lang="en_GB">Kodi POV IL upstream repository</summary>
         <summary lang="he_IL">מאגר המקור של Kodi POV IL</summary>
-        <description lang="en_GB">Gives Kodi access to the content add-ons of the build (POV, Idan Plus, Account Manager, Umbrella, Otaku, Arctic Fuse 3 ...) from their developers.</description>
+        <description lang="en_GB">Gives Kodi access to the content add-ons of the build (POV, Idan Plus, Umbrella, Otaku, Arctic Fuse 3 ...) from their developers.</description>
         <description lang="he_IL">נותן ל-Kodi גישה לתוספי התוכן של הבילד (POV, עידן פלוס, Umbrella, Otaku, Arctic Fuse 3 ...) ישירות מהמפתחים שלהם.</description>
         <platform>all</platform>
         <assets>

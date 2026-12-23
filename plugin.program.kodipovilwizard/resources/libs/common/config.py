@@ -72,9 +72,6 @@ class Config:
         icon_save = getattr(uservar, 'ICONSAVE', self.ADDON_ICON)
         self.ICONSAVE = icon_save if not icon_save.endswith('://') else self.ADDON_ICON
 
-        icon_acctmgr = getattr(uservar, 'ICONACCTMGR', getattr(uservar, 'ICONREAL', self.ADDON_ICON))
-        self.ICONACCTMGR = icon_acctmgr if not icon_acctmgr.endswith('://') else self.ADDON_ICON
-
         icon_contact = getattr(uservar, 'ICONCONTACT', self.ADDON_ICON)
         self.ICONCONTACT = icon_contact if not icon_contact.endswith('://') else self.ADDON_ICON
 
@@ -208,7 +205,6 @@ class Config:
         self.ART = os.path.join(self.PLUGIN, 'resources', 'media')
 
         # Target addon_data paths for selective preservation
-        self.ACCTMGR_DATA = os.path.join(self.ADDON_DATA, 'script.module.acctmgr')
         self.POV_DATA = os.path.join(self.ADDON_DATA, 'plugin.video.pov')
         self.UMBRELLA_DATA = os.path.join(self.ADDON_DATA, 'plugin.video.umbrella')
         self.FENTASTIC_HELPER_DATA = os.path.join(self.ADDON_DATA, 'script.fentastic.helper')
@@ -293,7 +289,6 @@ class Config:
         self.NOTEDISMISS = _get('notedismiss')
 
         # Modern Data Preservation Toggles
-        self.KEEPACCTMGR = _get('keepacctmgr')
         self.KEEPPOVDATA = _get('keeppovdata')
         self.KEEPUMBRELLADATA = _get('keepumbrelladata')
         self.KEEPFENTASTICDATA = _get('keepfentasticdata')
@@ -314,7 +309,6 @@ class Config:
         backup_path = _get('path')
         self.BACKUPLOCATION = xbmcvfs.translatePath(backup_path if backup_path else self.HOME)
         self.MYBUILDS = os.path.join(self.BACKUPLOCATION, 'My_Builds')
-        self.ACCTMGR_BACKUP = os.path.join(self.MYBUILDS, 'acctmgr_data')
 
         # Logging variables
         self.DEBUGLEVEL = _get('debuglevel')

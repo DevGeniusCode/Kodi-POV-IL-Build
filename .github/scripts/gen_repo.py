@@ -79,15 +79,8 @@ VIRTUAL_PREFIXES = ("xbmc.", "kodi.")
 # index would replace our forks). At build time the index is fetched, reduced to the add-ons in "keep", and published under
 # upstream/<name>/addons.xml; repository.povil.upstream points its <info>/<checksum> there and its <datadir> at the third
 # party's own zip server. Nothing of theirs is stored in this repository or on our site except those few <addon> entries.
-#   zaxxon709: Account Manager Lite. Its index also lists skin.fentastic 100.x and script.fentastic.helper 100.x.
-FILTERED_UPSTREAMS = (
-    {
-        "name": "zaxxon709",
-        "index": "https://raw.githubusercontent.com/Zaxxon709/zaxxon/main/zips/addons.xml",
-        "datadir": "https://raw.githubusercontent.com/Zaxxon709/zaxxon/main/zips/",
-        "keep": ("script.module.acctmgr", "script.module.acctvwr"),
-    },
-)
+# One entry: {"name": ..., "index": <their addons.xml>, "datadir": <their zip server>, "keep": (add-on ids)}. None is needed now.
+FILTERED_UPSTREAMS: tuple[dict, ...] = ()
 FETCH_TRIES = 3
 FETCH_TIMEOUT = 20
 BIG_FILE_WARN = 90 * 1024 * 1024

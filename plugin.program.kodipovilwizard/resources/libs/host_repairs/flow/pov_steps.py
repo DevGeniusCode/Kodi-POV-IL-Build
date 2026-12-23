@@ -45,11 +45,9 @@ def _maybe_repair_addon_settings_integrity():
         for item in repaired:
             # Counts and booleans only.  A debrid token must never enter kodi.log.
             kodi_utils.log(
-                'settings recovery: {0}={1}, recovered {2} setting(s), '
-                'account restored={3}'.format(
+                'settings recovery: {0}={1}, recovered {2} setting(s)'.format(
                     item.get('addon'), item.get('status'),
-                    item.get('salvaged', 0),
-                    bool(item.get('account_restored'))),
+                    item.get('salvaged', 0)),
                 level='WARNING')
 
         pov_repaired = any(
@@ -75,17 +73,14 @@ def _maybe_repair_addon_settings_integrity():
             item.get('addon') for item in repaired)
 
         repaired_ids = set(item.get('addon') for item in repaired)
-        synced = addon_settings_integrity.sync_alldebrid_from_account_manager(
-            skip_addons=repaired_ids)
-        for item in synced:
-            if item.get('failed'):
-                kodi_utils.log(
-                    'Account Manager AllDebrid re-sync did not persist for {0}'
-                    .format(item.get('addon')), level='WARNING')
-            elif item.get('changed'):
-                kodi_utils.log(
-                    'Account Manager AllDebrid re-synced to {0}'
-                    .format(item.get('addon')), level='INFO')
+        from resources.libs.accounts_auth import mirror_state, static_mirror
+        if 'plugin.video.pov' in repaired_ids:
+            # A login the recovery could not save looks like a disconnect in POV; it must not empty Umbrella's working copy.
+            mirror_state.forget_all()
+        if 'plugin.video.umbrella' not in repaired_ids:
+            # After a repair behind Kodi's back Umbrella's settings object still holds the defaults of its failed first
+            # load, and a write through it would not be saved; the keeper in umbrella_steps does it after the reload.
+            static_mirror.sync()
     except Exception as exc:
         try:
             kodi_utils.log('settings integrity recovery failed: {0}'.format(exc),
@@ -352,8 +347,8 @@ def _maybe_revert_pov_always_resume():
 def _maybe_install_pov_gemini_icon():
     """Put the subtitle add-on's gemini.png into POV's own media folder.
 
-    Account Manager's service list (patches/pov_myservices: the "gemini-ai" row) draws its icon from POV's
-    resources/skins/Default/media/gemini.png, a file POV does not ship. Idempotent (byte compare), atomic (temp file
+    POV's own media folder holds the service icons (resources/skins/Default/media/<service>.png); gemini.png is the one
+    POV does not ship. Idempotent (byte compare), atomic (temp file
     + replace), silent when POV, the subtitle add-on or the source file is missing, and off with the POV
     patching master switch. A POV update erases the copy, so flow/addon_update_watch runs this step again.
     Returns True when it wrote the file."""
@@ -377,7 +372,7 @@ def _maybe_install_pov_gemini_icon():
         os.replace(tmp, dst)
         try:
             from resources.libs.host_repairs import kodi_utils
-            kodi_utils.log('POV media: gemini.png installed for the Account Manager list', level='INFO')
+            kodi_utils.log('POV media: gemini.png installed next to the service icons', level='INFO')
         except Exception:
             pass
         return True

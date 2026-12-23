@@ -180,9 +180,11 @@ class Router:
                     xbmcplugin.endOfDirectory(handle, succeeded=False)
                 from resources.libs.addons.otaku import install_otaku
                 install_otaku()
-            elif action == 'install_acctmgr':
-                from resources.libs.accounts_auth.acctmgr import install_acctmgr_pilot
-                install_acctmgr_pilot()
+            elif action == 'install_acctmgr':  # pinned name: older tiles and skins still call it
+                if handle >= 0:
+                    xbmcplugin.endOfDirectory(handle, succeeded=False)
+                from resources.libs.accounts_auth import hub
+                hub.open_hub()
             elif action == 'af3_tools':
                 from resources.libs.skins.af3_tools import af3_tools_menu
                 af3_tools_menu()
@@ -267,19 +269,19 @@ class Router:
             menu.save_menu()
             self._finish(handle)
 
-        # ACCOUNT MANAGER / AUTHORIZATIONS
-        elif mode == 'acctmgr':  # Account Manager Menu
-            menu.acctmgr_menu()
-            self._finish(handle)
+        # ACCOUNT HUB (resources/libs/accounts_auth/hub.py). Below deny_in_child_profile on purpose: a child profile never
+        # reaches the accounts. acctmgr / run_acctmgr are pinned names that older tiles and skins still call.
+        elif mode in ('account_hub', 'acctmgr', 'run_acctmgr'):
+            if handle >= 0:
+                xbmcplugin.endOfDirectory(handle, succeeded=False)
+            from resources.libs.accounts_auth import hub
+            hub.open_hub()
 
-        elif mode == 'run_acctmgr':
-            if not xbmc.getCondVisibility('System.HasAddon(script.module.acctmgr)'):
-                from resources.libs.accounts_auth.acctmgr import install_acctmgr_pilot
-                install_acctmgr_pilot()
-            if action:
-                xbmc.executebuiltin('RunScript(script.module.acctmgr, action={})'.format(action))
-            else:
-                xbmc.executebuiltin('RunAddon(script.module.acctmgr)')
+        elif mode == 'accounts_sync':
+            if handle >= 0:
+                xbmcplugin.endOfDirectory(handle, succeeded=False)
+            from resources.libs.accounts_auth import hub
+            hub.sync_all_now(notify=True)
 
         elif mode == 'developer':  # Developer  Menu
             menu.developer()

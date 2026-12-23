@@ -93,7 +93,7 @@ def set_child(master, target, age):
 def copy_debrid(master, target):
     """Only after the parent elects to share these connections, no watch lists."""
     from resources.libs.profiles.profile_connections import copy_selected
-    copy_selected(master, target, ['realdebrid', 'alldebrid', 'premiumize', 'torbox'])
+    copy_selected(master, target, ['torbox', 'alldebrid', 'premiumize', 'offcloud'])
 
 
 def approve(master, profile, kind, ident, label):
@@ -202,6 +202,7 @@ def setup(profile=None):
             del approved[keys[choice]]
             atomic_write(os.path.join(master, guard.POLICY_FILE), json.dumps(data, ensure_ascii=False).encode('utf-8'))
     elif action == 3 and xbmcgui.Dialog().yesno('חיבורי Debrid',
-            'להעתיק לפרופיל הזה את חיבורי Debrid של המשתמש הראשי? רשימות צפייה וחשבונות אחרים לא יועתקו.'):
+            'להעתיק לפרופיל הזה את TorBox, AllDebrid, Premiumize ו-Offcloud של המשתמש הראשי?\n'
+            'Real-Debrid, Trakt, MDBList ו-TMDb לא מועתקים: צריך לחבר אותם בנפרד בכל פרופיל.'):
         copy_debrid(master, profile)
         xbmcgui.Dialog().ok('חיבורי השירותים', 'החיבורים הועתקו. הם ייטענו בכניסה הבאה לפרופיל.')

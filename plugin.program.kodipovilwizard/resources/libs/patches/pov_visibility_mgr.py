@@ -56,33 +56,22 @@ OTAKU_ID = 'plugin.video.otaku'
 
 # --------------------------------------------------------------------------
 # Credential sources. A service is "active" when ANY listed setting id holds a
-# non-empty value in the FIRST source that has one.
-#   1. Account Manager Lite  (source of truth)
-#   2. POV's own settings    (the exact ids POV's native My Content menu tests)
+# non-empty value: POV's own settings, the exact ids POV's native My Content
+# menu tests (.github/scripts/check_accounts_schema.py checks they exist).
 # --------------------------------------------------------------------------
-STRICT_ACCTMGR = False
 _SOURCES = (
-	('script.module.acctmgr', {
-		'trakt': ('trakt.token', 'trakt.username'),
-		'tmdb': ('tmdb.session_id', 'tmdb.account_id'),
-		'mdblist': ('mdblist.token', 'mdblist.apikey'),
-		'real_debrid': ('realdebrid.token', 'rd.token'),
-		'premiumize': ('premiumize.token', 'pm.token'),
-		'alldebrid': ('alldebrid.token', 'ad.token'),
-		'torbox': ('torbox.token',),
-	}),
 	('plugin.video.pov', {
 		'trakt': ('trakt.token', 'trakt_user'),
 		'tmdb': ('tmdb.account_id',),
 		'mdblist': ('mdblist.token',),
-		'real_debrid': ('rd.auth',),
+		'real_debrid': ('rd.token',),
 		'premiumize': ('pm.account_id',),
 		'alldebrid': ('ad.token',),
-		'torbox': ('torbox.token',),
+		'torbox': ('tb.token',),
 	}),
 )
 
-_WIN_PROP = 'WIZARD.VisibilityMgr.v4'
+_WIN_PROP = 'WIZARD.VisibilityMgr.v5'
 _L1_TTL = 10.0          # seconds a process trusts its own snapshot
 _L2_TTL_NOFP = 60.0     # seconds L2 is trusted when no settings.xml can be stat()ed
 _mem = {}
@@ -96,7 +85,7 @@ _RULES = (
 	 re.compile(r'^trakt_(my_|collection|watchlist|favorites|recommendations|progress|dropped)'),
 	 re.compile(r'^(navigator\.trakt_(lists|watchlists|collections|favorites|recommendations)|trakt\.trakt_account_info)$')),
 	('tmdb',
-	 re.compile(r'^tmdb_(my_|favorites$|watchlist$\vert{}recommendations$)'),
+	 re.compile(r'^tmdb_(my_|favorites$|watchlist$|recommendations$)'),
 	 re.compile(r'^build_tmdb_list\.')),
 	('mdblist',
 	 re.compile(r'^mdblist_'),
@@ -221,8 +210,7 @@ def _read_states():
 	states['otaku'] = _has_addon(OTAKU_ID)
 	if xbmcaddon is None:
 		return states
-	sources = _SOURCES[:1] if STRICT_ACCTMGR else _SOURCES
-	for addon_id, id_map in sources:
+	for addon_id, id_map in _SOURCES:
 		try:
 			addon = xbmcaddon.Addon(addon_id)
 		except Exception as e:

@@ -106,6 +106,7 @@
   "connect_gemini",
   "subs.player_filename",
   "MoranSubsChooserOpen",
+  "kodipovilai.gemini.configured",
   "use_builtin_engine"
  ],
  "wizard_read_settings": [

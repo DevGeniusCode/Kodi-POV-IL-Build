@@ -518,6 +518,25 @@ def _start_shared_sdh_refresh(monitor):
 
 
 
+def _publish_gemini_state():
+    """Keep the "a Gemini key is set" window property right (core/gemini_state). Not while Kodi installs updates: it is a GUI
+    call, and Kodi may stop this service at any moment then; the restarted service publishes again."""
+    try:
+        from resources.lib.core import gemini_state, kodi
+        if not kodi.updates_installing():
+            gemini_state.publish()
+    except Exception:
+        pass
+
+
+def _service_monitor():
+    """The service's own monitor. Kodi calls onSettingsChanged from its waitForAbort, on this thread."""
+    class _Monitor(xbmc.Monitor):
+        def onSettingsChanged(self):
+            _publish_gemini_state()
+    return _Monitor()
+
+
 def main():
     """The service. However it ends (Kodi's abort, an early return, an error), the threads that are still alive are named in the log
     (core/threads.py): Kodi waits for all of them and kills the script after 5 s."""
@@ -534,7 +553,7 @@ def _run():
 
     # Register before startup repairs. A monitor created after Kodi starts
     # stopping this service can miss the earlier abort notification.
-    monitor = xbmc.Monitor()
+    monitor = _service_monitor()
 
     # First-run handshake: if a quick_update patch dropped the
     # disable marker, opt the user back out so they can review
@@ -542,6 +561,8 @@ def _run():
     # subsequent enables behave normally.
     if _check_first_run_marker():
         return
+
+    _publish_gemini_state()
 
     # Start the Hebrew-availability warm drainer FIRST -- before the start-up
     # migrations below. Otherwise the drainer thread isn't spawned yet
