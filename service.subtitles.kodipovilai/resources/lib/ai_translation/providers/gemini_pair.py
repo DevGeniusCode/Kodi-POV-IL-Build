@@ -31,19 +31,25 @@
 # Start-up speed: http.server.HTTPServer.server_bind() calls
 # socket.getfqdn(), a reverse-DNS lookup that blocked for ~9.5 s on a
 # machine with a virtual / link-local adapter. _ThreadingServer overrides
-# server_bind so the server is up in milliseconds. The LAN address comes
-# from Kodi (xbmc.getIPAddress()), with UDP "connect" probes (no packets
-# sent, no DNS, no subprocess) as the fallback.
+# server_bind so the server is up in milliseconds. The LAN address: on
+# Android / Linux the network interfaces are listed (Kodi may report a VPN
+# tunnel's address there); on Windows, and when that fails, Kodi's own
+# answer (xbmc.getIPAddress()) with UDP "connect" probes (no packets sent,
+# no DNS, no subprocess) as the fallback.
 #
 # No third-party deps -- only Python stdlib (http.server, socket,
 # threading, secrets). Validated against py3.8+ which is what Kodi 21
 # ships.
 
+import array
 import http.server
+import os
 import re
 import secrets
 import socket
 import socketserver
+import struct
+import sys
 import threading
 import unicodedata
 import urllib.parse
@@ -450,6 +456,69 @@ def _probe_outbound_ip(target):
         s.close()
 
 
+# Interfaces a phone on the home network cannot reach: loopback, VPN tunnels, containers
+_VIRTUAL_PREFIXES = ('lo', 'tun', 'tap', 'ppp', 'wg', 'ipsec', 'docker', 'veth', 'tailscale', 'utun', 'br-')
+_PHYSICAL_PREFIXES = ('eth', 'en', 'wlan', 'wl')     # wired and Wi-Fi, by Android's names and by desktop Linux's
+_WIRED_PREFIXES = ('eth', 'en')
+_PROBED_INTERFACES = ('eth0', 'eth1', 'wlan0', 'wlan1')
+_SIOCGIFCONF, _SIOCGIFADDR = 0x8912, 0x8915          # Linux / Android ioctl numbers
+
+
+def _is_windows():
+    return os.name == 'nt'
+
+
+def _ifconf(fcntl, sock):
+    """[(name, IPv4)] from SIOCGIFCONF: every interface that is up and has an address. [] when the system refuses."""
+    size = 40 if struct.calcsize('P') == 8 else 32          # sizeof(struct ifreq)
+    buffer = array.array('B', bytes(size * 64))
+    try:
+        answer = fcntl.ioctl(sock.fileno(), _SIOCGIFCONF, struct.pack('iP', len(buffer), buffer.buffer_info()[0]))
+    except (OSError, ValueError):
+        return []
+    data = buffer.tobytes()
+    used = min(struct.unpack('iP', answer)[0], len(data))
+    return [(data[at:at + 16].split(b'\0', 1)[0].decode('utf-8', 'replace'), socket.inet_ntoa(data[at + 20:at + 24]))
+            for at in range(0, used - size + 1, size)]
+
+
+def _ifaddr(fcntl, sock, name):
+    """The IPv4 address of one interface (SIOCGIFADDR), or ''."""
+    try:
+        return socket.inet_ntoa(fcntl.ioctl(sock.fileno(), _SIOCGIFADDR, struct.pack('256s', name.encode()))[20:24])
+    except (OSError, ValueError):
+        return ''
+
+
+def _interfaces():
+    """[(name, IPv4)] as Android and Linux list them; [] on other systems. No subprocess, no DNS. When the list
+    holds nothing a phone could use, the usual names are asked one by one."""
+    if not sys.platform.startswith(('linux', 'android')):
+        return []
+    try:
+        import fcntl
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            found = _ifconf(fcntl, sock)
+            if not _rank_interfaces(found):
+                found += [(name, ip) for name, ip in ((n, _ifaddr(fcntl, sock, n)) for n in _PROBED_INTERFACES) if ip]
+            return found
+    except (ImportError, OSError):
+        return []
+
+
+def _rank_interfaces(found):
+    """The addresses a phone could reach, best first: no loopback, VPN or container interface; wired and Wi-Fi
+    before any other name; then 192.168 > 10 > 172.16-31 > 100.64; then wired before Wi-Fi."""
+    def order(item):
+        name, ip = item
+        subnet = next((rank for rank, start in enumerate(('192.168.', '10.', '172.')) if ip.startswith(start)), 3)
+        return not name.startswith(_PHYSICAL_PREFIXES), subnet, not name.startswith(_WIRED_PREFIXES)
+
+    usable = [(name, ip) for name, ip in found
+              if not name.startswith(_VIRTUAL_PREFIXES) and _is_private_lan_ip(ip)]
+    return list(dict.fromkeys(ip for _name, ip in sorted(usable, key=order)))
+
+
 def kodi_lan_ip():
     """The LAN address Kodi itself reports for the active interface (xbmc.getIPAddress()), or '' when it is not a
     private LAN address (loopback, 'Busy', empty, a public address) or Kodi is not there."""
@@ -462,18 +531,25 @@ def kodi_lan_ip():
 
 
 def get_lan_ips():
-    """The LAN IPv4 address(es) the phone should try, best first. Kodi's own address when it has one (one entry,
-    the interface Kodi is actually on). Otherwise the fallback: UDP "connect" probes to the default route and the
-    private ranges -- no packets, no DNS, no subprocess, about a millisecond each -- keeping the private addresses
-    they find (a multi-NIC box may list more than one)."""
+    """The LAN IPv4 address(es) the phone should try, best first. Android / Linux: the ranked interfaces. Windows,
+    and when the interfaces cannot be listed: Kodi's own address when it has one (one entry; on Windows it is not
+    fooled by the WSL and virtual-machine adapters), otherwise UDP "connect" probes to the default route and the
+    private ranges -- no packets, no DNS, no subprocess, about a millisecond each."""
+    virtual = set()
+    if not _is_windows():
+        interfaces = _interfaces()
+        ranked = _rank_interfaces(interfaces)
+        if ranked:
+            return ranked
+        virtual = {ip for name, ip in interfaces if name.startswith(_VIRTUAL_PREFIXES)}
     ip = kodi_lan_ip()
-    if ip:
+    if ip and ip not in virtual:
         return [ip]
     found = []
     for target in ('8.8.8.8', '10.0.0.1', '192.168.1.1', '172.16.0.1',
                    '100.64.0.1'):
         ip = _probe_outbound_ip(target)
-        if ip and ip not in found and _is_private_lan_ip(ip):
+        if ip and ip not in found and ip not in virtual and _is_private_lan_ip(ip):
             found.append(ip)
     return found
 
@@ -504,8 +580,8 @@ class PairServer:
       ps.port           -- the bound port number
       ps.secret         -- the random per-session path segment
       ps.lan_ip         -- detected primary LAN IP or None
-      ps.lan_ips        -- list of LAN IPv4 addresses (Kodi's own one, or
-                           the probe fallback's)
+      ps.lan_ips        -- list of LAN IPv4 addresses, best first
+                           (get_lan_ips)
       ps.url_lan        -- 'http://<lan_ip>:<port>/<secret>' or None
                            (primary URL -- first entry of url_lans)
       ps.url_lans       -- list of 'http://<ip>:<port>/<secret>' for every IP

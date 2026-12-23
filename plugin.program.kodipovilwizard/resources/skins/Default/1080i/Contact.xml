@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <window>
+    <defaultcontrol always="true">106</defaultcontrol>
     <coordinates>
         <left>485</left>
         <top>345</top>
@@ -70,26 +71,26 @@
                 <showonepage>false</showonepage>
                 <onup>104</onup>
                 <ondown>106</ondown>
-                <onleft>104</onleft>
-                <onright>104</onright>
+                <onleft>106</onleft>
+                <onright>106</onright>
             </control>
 
             <control type="button" id="106">
-                <description>Close Button</description>
-                <left>710</left>
+                <description>Connect Accounts Button (Back closes the screen)</description>
+                <left>465</left>
                 <top>522</top>
-                <width>190</width>
+                <width>300</width>
                 <height>45</height>
                 <font>font13</font>
-                <label>סגירה</label>
+                <label>חיבור חשבונות</label>
                 <textcolor>FFCCCCCC</textcolor> <focusedcolor>FFFFFFFF</focusedcolor> <align>center</align>
                 <aligny>center</aligny>
                 <texturefocus border="5" colordiffuse="FF12B2E7">Button/scrollbar-V-focus.png</texturefocus>
                 <texturenofocus></texturenofocus>
-                <onup>104</onup>
+                <onup>105</onup>
                 <ondown>106</ondown>
-                <onleft>103</onleft>
-                <onright>106</onright>
+                <onleft>105</onleft>
+                <onright>105</onright>
             </control>
         </control>
     </controls>

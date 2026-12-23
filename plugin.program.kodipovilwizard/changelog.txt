@@ -1,3 +1,9 @@
+0.5.19
+- Account Hub on Android TV: the phone page's address is the one of the network card. With a VPN on, Kodi could report the tunnel's address, which a phone cannot reach. Android / Linux now list the interfaces and prefer wired and Wi-Fi ones; Windows still uses Kodi's answer. A box on two networks also shows its other addresses under the link.
+- QR codes are RGB pictures written through Kodi's file layer and shown without the texture cache.
+- Welcome screen: the button is now "חיבור חשבונות" and opens the Account Hub (Back closes the screen). On a first launch the skin notice comes before it.
+- The Account Hub starts on its close button until the list is filled. Clearer log line when add-on updates are still on Kodi's default at start.
+
 0.5.18
 - Account Hub ("מרכז החשבונות"): one screen that connects TorBox, Real-Debrid, AllDebrid, Premiumize, Offcloud, Easynews, Trakt, MDBList and TMDb for POV and Umbrella. It replaces Account Manager, which is gone from its server; a fresh install no longer waits for it.
 - Two ways to use it: with the remote alone (QR code, activation code and countdown on the TV), or from a phone on the same Wi-Fi: scan the QR code and connect everything from a Hebrew page. The page never receives a token or a saved password; its address is random and it closes with the window.

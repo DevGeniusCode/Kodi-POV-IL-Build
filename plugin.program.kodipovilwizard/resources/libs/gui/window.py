@@ -105,20 +105,21 @@ def show_text_box(title, msg):
 
 
 def show_contact(msg=""):
+    """The welcome / contact screen. True only when its "connect accounts" button was clicked; Back, Esc and close give False."""
     class ContactWindow(xbmcgui.WindowXMLDialog):
         def __init__(self, *args, **kwargs):
             self.title = CONFIG.THEME3.format(kwargs["title"])
             self.image = kwargs["image"]
             self.fanart = kwargs["fanart"]
             self.msg = CONFIG.THEME2.format(kwargs["msg"])
+            self.connect = False
 
         def onInit(self):
             self.fanartimage = 101
             self.titlebox = 102
             self.imagecontrol = 103
             self.textbox = 104
-            self.scrollcontrol = 105
-            self.closebutton = 106
+            self.accountsbutton = 106
             self.show_dialog()
 
         def show_dialog(self):
@@ -127,20 +128,23 @@ def show_contact(msg=""):
             self.getControl(self.fanartimage).setColorDiffuse('9FFFFFFF')
             self.getControl(self.textbox).setText(self.msg)
             self.getControl(self.titlebox).setLabel(self.title)
-            self.setFocusId(self.scrollcontrol)
+            self.setFocusId(self.accountsbutton)
 
         def onAction(self, action):
             if action.getId() in BACK_ACTIONS:
                 self.close()
 
         def onClick(self, controlId):
-            if controlId == self.closebutton:
+            if controlId == self.accountsbutton:
+                self.connect = True
                 self.close()
 
     cw = ContactWindow("Contact.xml", CONFIG.ADDON_PATH, 'Default', title=CONFIG.ADDONTITLE, fanart=CONFIG.CONTACTFANART,
                   image=CONFIG.CONTACTICON, msg=msg)
     cw.doModal()
+    connect = cw.connect
     del cw
+    return connect
 
 def show_apk_warning(apk):
     class APKInstaller(xbmcgui.WindowXMLDialog):

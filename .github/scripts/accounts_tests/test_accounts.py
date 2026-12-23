@@ -7,14 +7,18 @@ and no network (the phone server is asked in memory; one test connects to it ove
 Kodi is replaced by small stubs: an add-on's settings are one dict per add-on, saved to a real settings.xml in a temp folder the way
 Kodi does it (the whole file on every write). HTTP is a scripted list of answers. All credentials below are invented.
 """
+import collections
+import ctypes
 import hashlib
 import http.client
+import importlib.util
 import io
 import json
 import logging
 import os
 import re
 import shutil
+import socket
 import struct
 import sys
 import tempfile
@@ -885,7 +889,7 @@ class Qr(Case):
         self.assertEqual(data[:8], b'\x89PNG\r\n\x1a\n')
         width, height, depth, colour = struct.unpack('>IIBB', data[16:26])
         scale = 480 // 29
-        self.assertEqual((width, height, depth, colour), (29 * scale, 29 * scale, 8, 0))
+        self.assertEqual((width, height, depth, colour), (29 * scale, 29 * scale, 8, 2))        # 8-bit RGB
         chunks, at = {}, 8
         while at < len(data):
             size, tag = struct.unpack('>I4s', data[at:at + 8])
@@ -894,11 +898,12 @@ class Qr(Case):
             chunks[tag], at = body, at + 12 + size
         self.assertEqual(list(chunks), [b'IHDR', b'IDAT', b'IEND'])
         pixels = zlib.decompress(chunks[b'IDAT'])
-        self.assertEqual(len(pixels), height * (width + 1))
+        self.assertEqual(len(pixels), height * (3 * width + 1))
         for y, row in enumerate(self.MATRIX):
             for x, cell in enumerate(row):
-                line = ((y + 4) * scale + scale // 2) * (width + 1)
-                self.assertEqual(pixels[line + 1 + (x + 4) * scale + scale // 2], 0 if cell else 255)
+                line = ((y + 4) * scale + scale // 2) * (3 * width + 1)
+                at = line + 1 + 3 * ((x + 4) * scale + scale // 2)
+                self.assertEqual(pixels[at:at + 3], b'\x00' * 3 if cell else b'\xff' * 3)
         self.assertNotIn('PIL', sys.modules)
 
     def test_unique_files_and_cleanup(self):
@@ -913,6 +918,38 @@ class Qr(Case):
         self.assertEqual((os.path.exists(one), os.path.exists(two)), (False, True))
         qr_helper.cleanup()
         self.assertEqual((os.path.exists(two), os.path.exists(other)), (False, True))
+
+    def test_written_through_kodi(self):
+        opened = []
+
+        class File:
+            accept = True
+
+            def __init__(self, path, mode):
+                self.handle = open(path, mode)
+                opened.append((path, mode, self))
+
+            def write(self, data):
+                self.kind = type(data)
+                self.handle.write(data)
+                return self.accept
+
+            def close(self):
+                self.handle.close()
+
+        link = 'http://192.168.1.20:8775/' + SECRET + '/'
+        with mock.patch.object(sys.modules['xbmcvfs'], 'File', File, create=True), \
+                mock.patch.object(qr_helper, '_matrix', lambda text: self.MATRIX):
+            path = qr_helper.make_qr(link)
+            self.assertEqual([(p, m) for p, m, _f in opened], [(path, 'wb')])
+            self.assertEqual((opened[0][2].kind, opened[0][2].handle.closed), (bytearray, True))
+            size = os.path.getsize(path)
+            self.assertGreater(size, 0)
+            self.assertIn('qr_helper: wrote %s (%d bytes)' % (os.path.basename(path), size), LOG)
+            File.accept = False
+            self.assertEqual(qr_helper.make_qr(link), '')
+        self.assertNoLeak(link, SECRET, '192.168.1.20')
+        qr_helper.cleanup()
 
     def test_without_the_qrcode_module(self):
         with mock.patch.dict(sys.modules, {'qrcode': None}):
@@ -1281,6 +1318,10 @@ class Wire:
 class PhoneServer(Case):
     def setUp(self):
         super().setUp()
+        for name, value in (('_interfaces', lambda: []), ('_probe_ip', lambda target: '')):     # not the test machine's own network
+            patcher = mock.patch.object(phone_server, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.engine = FakeEngine()
         self.actions = hub_actions.Actions(engine=self.engine)
         self.server = phone_server.PhoneServer(self.actions)
@@ -1475,7 +1516,7 @@ class PhoneServer(Case):
             self.assertFalse(phone_server.is_lan_address(value), value)
         for value in ('192.168.1.2', '10.0.0.7', '172.20.1.1', '100.64.0.9'):
             self.assertTrue(phone_server.is_lan_address(value), value)
-        with mock.patch.object(phone_server, 'lan_ip', lambda: ''):
+        with mock.patch.object(phone_server, 'lan_addresses', lambda: []):
             self.assertFalse(phone_server.PhoneServer(self.actions).start())
 
 
@@ -1519,9 +1560,12 @@ def tv_window(engine):
     window.props, window.list, window.focus = {}, mock.MagicMock(), []
     window.list.getSelectedPosition.return_value = 0
     window.setProperty = window.props.__setitem__
-    window.getControl = lambda ident: window.list
+    window.controls = collections.defaultdict(mock.MagicMock)
+    window.controls[hub_window.LIST] = window.list
+    window.getControl = window.controls.__getitem__
     window.setFocusId, window.getFocusId = window.focus.append, lambda: hub_window.PANEL_BUTTON
-    window.phone = types.SimpleNamespace(url='http://192.168.1.20:8775/abc/', alive=True, stop=mock.MagicMock(), start=mock.MagicMock())
+    window.phone = types.SimpleNamespace(url='http://192.168.1.20:8775/abc/', alive=True, others=[], stop=mock.MagicMock(),
+                                         start=mock.MagicMock())
     window.onInit()
     return window
 
@@ -1560,6 +1604,24 @@ class TvWindow(Case):
         self.window.list.reset.reset_mock()
         self.window.pump()
         self.window.list.reset.assert_not_called()          # nothing changed: the list is left alone
+
+    def test_the_qr_pictures_skip_the_texture_cache(self):
+        self.window.pump()
+        self.settle()
+        for ident in hub_window.QR_IMAGES:
+            self.assertEqual(self.window.controls[ident].setImage.call_args, mock.call('qr:' + self.window.phone.url, False))
+
+    def test_the_list_takes_the_focus_once_it_is_filled(self):
+        self.assertEqual(self.window.focus, [])
+        self.window.pump()
+        self.assertEqual(self.window.focus, [hub_window.LIST])
+
+    def test_other_addresses_are_shown(self):
+        self.window.pump()
+        self.assertEqual(self.window.props['panel_alt'], '')
+        self.window.phone.others = ['10.0.0.5', '100.64.0.9']
+        self.window.pump()
+        self.assertEqual(self.window.props['panel_alt'], 'IP: 10.0.0.5  |  100.64.0.9')
 
     def test_without_a_network_the_remote_still_works(self):
         self.window.phone.url, self.window.phone.alive = '', False
@@ -1702,11 +1764,14 @@ class TvXml(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         used = {hub_window.LIST: 'list', hub_window.REFRESH: 'button', hub_window.CLOSE: 'button', hub_window.SYNC_UMBRELLA: 'button',
                 hub_window.SYNC_MASTER: 'button', hub_window.PANEL_BUTTON: 'button'}
+        used.update({ident: 'image' for ident in hub_window.QR_IMAGES})
         self.assertEqual({i: self.controls[i].get('type') for i in used}, used)
-        self.assertEqual(self.root.findtext('defaultcontrol'), str(hub_window.LIST))
+        self.assertEqual(self.root.findtext('defaultcontrol'), str(hub_window.CLOSE))        # the list is still empty then
 
     def test_navigation(self):
         for ident, control in self.controls.items():
+            if control.get('type') == 'image':
+                continue
             for tag in self.NAV:
                 targets = control.findall(tag)
                 self.assertTrue(targets, (ident, tag))
@@ -1743,6 +1808,239 @@ class TvXml(unittest.TestCase):
         prefix = 'special://home/addons/%s/' % WIZARD
         for path in set(re.findall(re.escape(prefix) + r'([^<]+)', self.source)):
             self.assertTrue(os.path.isfile(os.path.join(REPO, WIZARD, *path.split('/'))), path)
+
+
+# ------------------------------------------------------------------------------------------------ 14. the address of the phone page
+def load(name, *parts):
+    """A module by its file: the subtitle add-on's package is also called `resources`, so it cannot be imported by name here."""
+    spec = importlib.util.spec_from_file_location(name, os.path.join(REPO, *parts))
+    loaded = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loaded)
+    return loaded
+
+
+gemini_pair = load('povil_gemini_pair', 'service.subtitles.kodipovilai', 'resources', 'lib', 'ai_translation', 'providers', 'gemini_pair.py')
+
+WSL, VIRTUALBOX = '172.31.64.1', '192.168.56.1'
+
+
+def fake_fcntl(interfaces, refuse_list=False):
+    """fcntl of a Linux with these interfaces: fills the caller's buffer the way the kernel does."""
+    size = 40 if struct.calcsize('P') == 8 else 32
+
+    def entry(name, ip):
+        return (name.encode().ljust(16, b'\0') + struct.pack('HH', socket.AF_INET, 0) + socket.inet_aton(ip)).ljust(size, b'\0')
+
+    def ioctl(_fd, request, arg):
+        if request == 0x8912:                                       # SIOCGIFCONF
+            if refuse_list:
+                raise PermissionError('refused')
+            _length, address = struct.unpack('iP', arg)
+            data = b''.join(entry(*pair) for pair in interfaces)
+            ctypes.memmove(address, data, len(data))
+            return struct.pack('iP', len(data), address)
+        name = arg.split(b'\0', 1)[0].decode()                     # SIOCGIFADDR
+        ip = dict(interfaces).get(name)
+        if not ip:
+            raise OSError('no such device')
+        return entry(name, ip).ljust(256, b'\0')
+    return types.SimpleNamespace(ioctl=ioctl)
+
+
+class LanAddresses(Case):
+    """The Wizard's phone page and the subtitle add-on's Gemini page each have their own copy of the rules: both are asked."""
+    COPIES = ((phone_server, '_probe_ip', lambda: [ip for _source, ip in phone_server.lan_addresses()]),
+              (gemini_pair, '_probe_outbound_ip', lambda: gemini_pair.get_lan_ips()))
+
+    def ask(self, interfaces=(), windows=False, kodi='', probes=None):
+        """[(module name, addresses best first)] of both copies."""
+        answers = []
+        for module_, probe, ask in self.COPIES:
+            listed = mock.MagicMock(return_value=list(interfaces))
+            with mock.patch.object(module_, '_is_windows', lambda: windows), mock.patch.object(module_, '_interfaces', listed), \
+                    mock.patch.object(module_, probe, lambda target: (probes or {}).get(target, '')), \
+                    mock.patch.object(sys.modules['xbmc'], 'getIPAddress', lambda: kodi):
+                answers.append((module_.__name__.rsplit('.', 1)[-1], ask()))
+            self.assertEqual(listed.called, not windows)
+        return answers
+
+    def expect(self, addresses, **case):
+        for name, got in self.ask(**case):
+            self.assertEqual(got, addresses, name)
+
+    def test_a_vpn_is_not_the_home_network(self):
+        self.expect(['192.168.10.9'], interfaces=[('lo', '127.0.0.1'), ('tun0', '172.18.11.218'), ('wlan0', '192.168.10.9')],
+                    kodi='172.18.11.218')
+
+    def test_wired_and_wifi(self):
+        self.expect(['192.168.1.5', '192.168.1.6'], interfaces=[('wlan0', '192.168.1.6'), ('eth0', '192.168.1.5')])
+        self.expect(['192.168.1.6', '10.0.0.5'], interfaces=[('eth0', '10.0.0.5'), ('wlan0', '192.168.1.6')])   # the subnet counts first
+        self.expect(['172.20.0.5', '192.168.49.1'], interfaces=[('p2p0', '192.168.49.1'), ('wlan0', '172.20.0.5')])
+        self.expect(['192.168.1.7', '192.168.122.1'], interfaces=[('virbr0', '192.168.122.1'), ('enp3s0', '192.168.1.7')])
+
+    def test_subnet_order_and_every_address_once(self):
+        self.expect(['192.168.1.2', '10.0.0.2', '172.20.0.2', '100.64.0.2'],
+                    interfaces=[('wlan0', '100.64.0.2'), ('wlan1', '172.20.0.2'), ('eth1', '10.0.0.2'), ('eth0', '192.168.1.2'),
+                                ('eth0:1', '192.168.1.2'), ('rmnet0', '8.8.8.8'), ('eth2', '169.254.1.1')])
+
+    def test_virtual_names(self):
+        names = ('lo', 'tun0', 'tap0', 'ppp0', 'wg0', 'ipsec0', 'docker0', 'veth1a', 'tailscale0', 'utun3', 'br-0a1b')
+        interfaces = [(name, '10.9.0.%d' % n) for n, name in enumerate(names, 1)]
+        self.expect(['192.168.1.2'], interfaces=interfaces + [('wlan0', '192.168.1.2')])
+        # nothing but tunnels: their addresses are not offered through Kodi's answer either
+        self.expect([], interfaces=interfaces, kodi='10.9.0.2', probes={'8.8.8.8': '10.9.0.2'})
+
+    def test_when_the_interfaces_cannot_be_listed(self):
+        self.expect(['192.168.1.20'], kodi='192.168.1.20')
+        self.expect(['10.1.2.3'], kodi='Busy', probes={'8.8.8.8': '10.1.2.3'})
+        self.expect([], kodi='', probes={})
+
+    def test_windows_keeps_kodis_answer_first(self):
+        answers = dict(self.ask(windows=True, kodi='192.168.1.20', probes={'8.8.8.8': '192.168.1.20', '172.16.0.1': WSL,
+                                                                           '192.168.1.1': VIRTUALBOX}))
+        self.assertEqual(answers['phone_server'], ['192.168.1.20', VIRTUALBOX, WSL])     # the others as secondary addresses
+        self.assertEqual(answers['povil_gemini_pair'], ['192.168.1.20'])
+
+    def test_the_interfaces_of_linux(self):
+        found = [('lo', '127.0.0.1'), ('tun0', '172.18.11.218'), ('wlan0', '192.168.10.9')]
+        for module_ in (phone_server, gemini_pair):
+            with mock.patch.object(module_.sys, 'platform', 'linux'):
+                with mock.patch.dict(sys.modules, {'fcntl': fake_fcntl(found)}):
+                    self.assertEqual(module_._interfaces(), found)
+                with mock.patch.dict(sys.modules, {'fcntl': fake_fcntl(found, refuse_list=True)}):
+                    self.assertEqual(module_._interfaces(), [('wlan0', '192.168.10.9')])     # asked by name
+                with mock.patch.dict(sys.modules, {'fcntl': fake_fcntl(found[:2])}):
+                    self.assertEqual(module_._interfaces(), found[:2])
+                with mock.patch.dict(sys.modules, {'fcntl': None}):
+                    self.assertEqual(module_._interfaces(), [])
+            with mock.patch.object(module_.sys, 'platform', 'win32'):
+                self.assertEqual(module_._interfaces(), [])
+
+    def test_the_server_takes_the_best_one(self):
+        with mock.patch.object(phone_server, '_is_windows', lambda: False), \
+                mock.patch.object(phone_server, '_interfaces', lambda: [('tun0', '172.18.11.218'), ('wlan0', '192.168.10.9'),
+                                                                        ('eth0', '10.0.0.4')]):
+            server = phone_server.PhoneServer(hub_actions.Actions(engine=FakeEngine()))
+            self.assertTrue(server.start())
+            self.addCleanup(server.stop)
+        self.assertEqual(server.url, 'http://192.168.10.9:%d/%s/' % (server.port, server.token))
+        self.assertEqual(server.others, ['10.0.0.4'])
+        self.assertIn('phone_server: listening on port %d, address 192.168.10.9 (wlan0), 1 other(s)' % server.port, LOG)
+        self.assertNoLeak(server.token)
+
+
+# ------------------------------------------------------------------------------------------------ 15. the welcome screen
+class Welcome(Case):
+    def shown(self, event):
+        """show_contact() with `event` happening to the window: (its answer, the window)."""
+        made = []
+
+        class Base:
+            def doModal(self):
+                made.append(self)
+                self.controls, self.focus, self.open = collections.defaultdict(mock.MagicMock), None, True
+                self.getControl = self.controls.__getitem__
+                self.onInit()
+                event(self)
+
+            def setFocusId(self, ident):
+                self.focus = ident
+
+            def close(self):
+                self.open = False
+
+        config = mock.MagicMock(THEME2='{0}', THEME3='{0}')      # window.py reads more of it while it is imported
+        with mock.patch.dict(sys.modules, {'resources.libs.common.tools': types.ModuleType('tools')}), \
+                mock.patch.object(sys.modules['resources.libs.common.config'], 'CONFIG', config):
+            window = load('povil_gui_window', WIZARD, 'resources', 'libs', 'gui', 'window.py')
+        with mock.patch.object(sys.modules['xbmcgui'], 'WindowXMLDialog', Base):
+            answer = window.show_contact('hello')
+        return answer, made[0]
+
+    def test_only_the_button_says_yes(self):
+        answer, window = self.shown(lambda w: w.onClick(106))
+        self.assertEqual((answer, window.focus, window.open), (True, 106, False))
+        for action in (10, 92, 110):
+            answer, window = self.shown(lambda w: w.onAction(types.SimpleNamespace(getId=lambda: action)))
+            self.assertEqual((answer, window.open), (False, False), action)
+        self.assertEqual(self.shown(lambda w: w.onClick(105))[0], False)
+
+    def test_first_launch(self):
+        """The skin notice, then the welcome screen, and nothing between its button and the Hub."""
+        for connect in (True, False):
+            BUILTINS.clear()
+            done = []
+            screens = types.SimpleNamespace(show_notification_with_extra_image=lambda *a: done.append('skin notice'),
+                                            show_contact=lambda *a: done.append('welcome') or connect)
+            config = types.SimpleNamespace(ADDON_ID=WIZARD, CONTACT='', BUILD_SKIN_SWITCH_IMAGE='',
+                                           get_setting={'buildname': 'b', 'build_skin_switch_notifcation_dismiss': 'false'}.get,
+                                           set_setting=lambda key, value: done.append('dismissed'))
+            gui = types.ModuleType('resources.libs.gui')
+            gui.window = screens
+            with mock.patch.dict(sys.modules, {'resources.libs.gui': gui}):
+                notifications = load('povil_notifications', WIZARD, 'resources', 'libs', 'boot', 'notifications.py')
+            with mock.patch.object(notifications, 'CONFIG', config):
+                notifications.first_launch_skin_notice()
+            self.assertEqual(done, ['skin notice', 'welcome', 'dismissed'])
+            self.assertEqual(BUILTINS, ['RunPlugin(plugin://%s/?mode=account_hub)' % WIZARD] if connect else [])
+
+    def test_the_file(self):
+        root = ET.parse(os.path.join(REPO, WIZARD, 'resources', 'skins', 'Default', '1080i', 'Contact.xml')).getroot()
+        controls = {c.get('id'): c for c in root.iter('control') if c.get('id')}
+
+        def box(ident):
+            values = [int(controls[ident].findtext(tag)) for tag in ('left', 'top', 'width', 'height')]
+            return values[0], values[1], values[0] + values[2], values[1] + values[3]
+
+        self.assertEqual(root.findtext('defaultcontrol'), '106')
+        self.assertEqual(controls['106'].findtext('label'), 'חיבור חשבונות')
+        left, top, right, bottom = box('106')
+        self.assertGreater(right - left, 250)
+        self.assertGreaterEqual(top, box('104')[3])                     # under the text
+        self.assertLessEqual(right, box('105')[0])                      # beside the scrollbar
+        self.assertTrue(right <= 950 and bottom <= 590, 'outside the panel')
+        for tag in ('onup', 'onleft', 'onright'):
+            self.assertEqual(controls['106'].findtext(tag), '105', tag)
+        for tag in ('onleft', 'onright'):                               # up and down scroll the text
+            self.assertEqual(controls['105'].findtext(tag), '106', tag)
+
+
+# ------------------------------------------------------------------------------------------------ 16. FENtastic's Quick Settings
+class QuickSettings(unittest.TestCase):
+    @staticmethod
+    def parse(name):
+        return ET.parse(os.path.join(REPO, 'skin.fentastic', 'xml', name)).getroot()
+
+    @staticmethod
+    def include(root, name):
+        return next(e for e in root.iter('include') if e.get('name') == name)
+
+    def test_all_eight_rows_fit(self):
+        root = self.parse('Custom_1136_QuickSettings.xml')
+        panel = next(c for c in root.iter('control') if c.get('id') == '9000')
+        menu = self.include(self.parse('Includes_Buttons.xml'), 'ButtonMenuList')
+        items = self.include(self.parse('Includes_Items.xml'), 'changeplayer_osd').findall('item')
+        content = panel.find('content')
+        rows = len(content.findall('item')) + sum(len(items) for e in content.findall('include') if e.text == 'changeplayer_osd')
+        self.assertEqual(rows, 8)
+
+        layout = menu.find('itemlayout')
+        row, offset = int(layout.get('height')), int(layout.find('control').findtext('top'))
+        children = list(panel)                              # Kodi takes the first <height>: the panel's own must precede the include's
+        own = next(e for e in children if e.tag == 'height')
+        self.assertLess(children.index(own), children.index(next(e for e in children if e.text == 'ButtonMenuList')))
+        height, top = int(own.text), int(menu.findtext('top'))
+        self.assertEqual(height // row, rows)                               # one page, so nothing scrolls
+        self.assertGreaterEqual(height, rows * row + offset)                # and the last row is not cut
+
+        group = root.find('controls/control')
+        background = next(e for e in group.findall('include') if e.get('content') == 'DialogBackgroundCommons')
+        tall = int(next(p.get('value') for p in background.findall('param') if p.get('name') == 'height'))
+        self.assertGreaterEqual(tall, top + rows * row + offset)
+        self.assertEqual((group.findtext('centertop'), int(group.findtext('height'))), ('50%', tall))      # centred
+        self.assertLessEqual(tall, 1080)
+        self.assertEqual([e for e in root.iter('include') if e.get('content') == 'UpDownArrows'], [])
+        self.assertIn('RunPlugin(plugin://plugin.program.kodipovilwizard/?mode=account_hub)', [e.text for e in root.iter('onclick')])
 
 
 def holds_or_plain(target, holds):

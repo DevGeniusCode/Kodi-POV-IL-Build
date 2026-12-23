@@ -1,3 +1,6 @@
+1.0.45
+- Quick Settings: the window is taller and shows all 8 entries at once, centred on the screen, with no scrolling and no scroll arrows.
+
 1.0.44
 - Quick Settings: "connect accounts" opens the Wizard's Account Hub (it opened Account Manager, which no longer exists).
 

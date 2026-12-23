@@ -6,16 +6,18 @@
 		<control type="group">
 			<centerleft>50%</centerleft>
 			<width>600</width>
-			<centertop>60%</centertop>
-			<height>700</height>
+			<centertop>50%</centertop>
+			<height>695</height>
 			<include content="DialogBackgroundCommons">
 				<param name="width" value="600" />
-				<param name="height" value="485" />
+				<param name="height" value="695" />
 				<param name="header_label" value="[B]הגדרות מהירות[/B]" />
 				<param name="header_id" value="" />
 				<param name="diffusetexture" value="masks/dialog-bg-squareish.png" />
 			</include>
 			<control type="panel" id="9000">
+				<!-- All 8 rows of 70 px, the first drawn 25 px down: no scrolling. Above the include, so it wins over the include's height -->
+				<height>590</height>
 				<include>ButtonMenuList</include>
 				<content>
 					<!-- Quick Settings, opened by the Home settings button (803). Every item that launches something closes this window
@@ -65,12 +67,6 @@
 					</item>
 				</content>
 			</control>
-			<include content="UpDownArrows">
-				<param name="container_id" value="9000" />
-				<param name="posx" value="276" />
-				<param name="up_posy" value="-40" />
-				<param name="down_posy" value="500" />
-			</include>
 		</control>
 	</controls>
 </window>

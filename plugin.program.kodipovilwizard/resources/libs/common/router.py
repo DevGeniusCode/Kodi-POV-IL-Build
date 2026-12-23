@@ -530,7 +530,8 @@ class Router:
             db.find_binary_addons()
         elif mode == 'contact':  # Contact
             from resources.libs.gui import window
-            window.show_contact(CONFIG.CONTACT)
+            if window.show_contact(CONFIG.CONTACT):
+                xbmc.executebuiltin('RunPlugin(plugin://{0}/?mode=account_hub)'.format(CONFIG.ADDON_ID))
         
     def _finish(self, handle):
         from resources.libs.common import directory

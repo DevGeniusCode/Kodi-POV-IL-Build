@@ -27,6 +27,7 @@ from resources.libs.common.config import CONFIG
 XML_FILE = 'AccountHub.xml'
 TITLE = 'מרכז החשבונות'
 LIST, REFRESH, CLOSE, SYNC_UMBRELLA, SYNC_MASTER, PANEL_BUTTON = 100, 201, 202, 203, 204, 300
+QR_IMAGES = (401, 402)      # the QR of the phone page and the QR of a login
 BACK_ACTIONS = (9, 10, 92)
 TICK = 0.25                 # seconds between two looks at the state
 SHOW_RESULT = 4             # seconds "connected" stays in the panel
@@ -72,21 +73,22 @@ def clock(seconds):
     return '%d:%02d' % divmod(max(0, int(seconds)), 60)
 
 
-def phone_panel(url, qr, stopped):
-    """The panel when no login runs."""
+def phone_panel(url, qr, stopped, others=()):
+    """The panel when no login runs. `others`: more addresses of this device, for a box that sits on two networks."""
     if url:
-        return {'mode': 'idle', 'heading': 'ניהול מהיר מהטלפון', 'service': '', 'qr': qr, 'url': url, 'code': '', 'time': '', 'button': '',
+        alt = 'IP: ' + '  |  '.join(others[:3]) if others else ''
+        return {'mode': 'idle', 'heading': 'ניהול מהיר מהטלפון', 'service': '', 'qr': qr, 'url': url, 'alt': alt, 'code': '', 'time': '', 'button': '',
                 'text': 'סרוק בטלפון או בחר שירות בשלט', 'hint': 'הטלפון צריך להיות מחובר לאותה רשת ביתית'}
     text = 'הקישור לטלפון נסגר כי לא היה בשימוש. לחץ על "רענן" כדי לפתוח אותו שוב' if stopped else \
         'אין כרגע חיבור לרשת הביתית, ולכן אין קישור לטלפון. אפשר לבחור שירות בשלט'
-    return {'mode': 'idle', 'heading': 'ניהול מהיר מהטלפון', 'service': '', 'qr': '', 'url': '', 'code': '', 'time': '', 'button': '',
+    return {'mode': 'idle', 'heading': 'ניהול מהיר מהטלפון', 'service': '', 'qr': '', 'url': '', 'alt': '', 'code': '', 'time': '', 'button': '',
             'text': text, 'hint': ''}
 
 
 def login_panel(view, qr):
     """The panel of one login (a session dict of auth_flows)."""
     state = view['state']
-    out = {'mode': 'login', 'heading': 'חיבור חשבון', 'service': view['name'], 'qr': '', 'url': '', 'code': '', 'time': '', 'hint': '',
+    out = {'mode': 'login', 'heading': 'חיבור חשבון', 'service': view['name'], 'qr': '', 'url': '', 'alt': '', 'code': '', 'time': '', 'hint': '',
            'button': 'ביטול'}
     if state == auth_flows.WAITING:
         out.update(qr=qr, url=typed_address(view['verification_url']), code=view['user_code'], time=clock(view['expires_in']),
@@ -256,14 +258,22 @@ class AccountHubWindow(xbmcgui.WindowXMLDialog):
             target = view['verification_url_complete'] or view['verification_url']
             panel = login_panel(view, self._qr_of(target))
         else:
-            panel = phone_panel(url, self._qr_of(url), stopped=bool(self.phone.url))
+            panel = phone_panel(url, self._qr_of(url), stopped=bool(self.phone.url), others=self.phone.others)
         self._set('phone', url if view else '')
         button_gone = bool(self._drawn.get('panel_button')) and not panel['button']
         focused = self._focused() if button_gone else 0         # asked before the button disappears
         for name, value in panel.items():
             self._set('panel_' + name, value)
+        self._draw_qr(panel['qr'])
         if focused == PANEL_BUTTON:
             self.setFocusId(LIST)
+
+    def _draw_qr(self, path):
+        """The images are set from here, not by $INFO[] in the file: useCache=False keeps Kodi's texture cache out of the way."""
+        if self._drawn.get('qr_image') != path:
+            self._drawn['qr_image'] = path
+            for ident in QR_IMAGES:
+                self.getControl(ident).setImage(path, False)
 
     def _focused(self):
         try:

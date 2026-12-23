@@ -41,10 +41,14 @@ def first_launch_skin_notice():
         CONFIG.get_setting('build_skin_switch_notifcation_dismiss')),
         level=xbmc.LOGINFO)
     if CONFIG.get_setting('buildname') and CONFIG.get_setting('build_skin_switch_notifcation_dismiss') == 'false':
-        window.show_contact(CONFIG.CONTACT)
-        CONFIG.set_setting('build_skin_switch_notifcation_dismiss', 'true')
+        # The skin notice comes first: nothing may pop up between the welcome screen's button and the Account Hub it opens
         msg = f"על מנת להחליף סקין יש ללחוץ: כפתור כיבוי --> החלף סקין.\nהסקינים הקיימים בבילד:\n1. סקין Estuary\n2. סקין FENtastic\n3. סקין Arctic Fuse 3\n4. סקין NOX\n5. סקין Onyx"
         window.show_notification_with_extra_image(msg, 888, CONFIG.BUILD_SKIN_SWITCH_IMAGE)
+        connect = window.show_contact(CONFIG.CONTACT)
+        CONFIG.set_setting('build_skin_switch_notifcation_dismiss', 'true')
+        if connect:
+            # RunPlugin: start-up goes on, and the router asks for the parent's code in a child profile
+            xbmc.executebuiltin('RunPlugin(plugin://{0}/?mode=account_hub)'.format(CONFIG.ADDON_ID))
     #####################################
 
     logging.log('[Startup] first-launch notice gate complete', level=xbmc.LOGINFO)

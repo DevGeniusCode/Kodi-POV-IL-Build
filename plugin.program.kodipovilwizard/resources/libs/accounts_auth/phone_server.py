@@ -2,7 +2,8 @@
 """The phone half of the Account Hub: a small web server on the home network that serves phone_ui's page and its JSON calls.
 
 It lives inside the TV window's script and drives the same hub_actions.Actions, so a login started on one screen shows on both.
-PhoneServer(actions).start() -> True when it listens; .url is the address for the QR code; .stop() ends it.
+PhoneServer(actions).start() -> True when it listens; .url is the address for the QR code, .others the other addresses of this device
+that may work instead (same port and path); .stop() ends it.
 
 Safety. The address holds a random 128-bit path segment, and every request without it gets a bare 404. No answer ever holds a token, a
 password or a client secret: they are built from services.inspect() and the engine's session dicts, field by field. Bodies are
@@ -11,6 +12,7 @@ Kodi stops, or after IDLE_SECONDS without a call. The page travels over plain HT
 
 The page is static; everything variable arrives through /api/status. This module never touches a window.
 """
+import array
 import hmac
 import http.server
 import ipaddress
@@ -19,6 +21,8 @@ import os
 import secrets
 import socket
 import socketserver
+import struct
+import sys
 import threading
 import time
 
@@ -35,6 +39,15 @@ MAX_FIELD = 200                         # characters of a typed name or password
 HEADERS = (('Cache-Control', 'no-store'), ('Referrer-Policy', 'no-referrer'), ('X-Content-Type-Options', 'nosniff'),
            ('X-Frame-Options', 'DENY'), ('Connection', 'close'))
 TV_ONLY = {'status': 'tv_only', 'message': 'לחיבור Gemini המשך מהמסך בטלוויזיה'}
+
+# Interfaces a phone on the home network cannot reach: loopback, VPN tunnels, containers
+VIRTUAL_PREFIXES = ('lo', 'tun', 'tap', 'ppp', 'wg', 'ipsec', 'docker', 'veth', 'tailscale', 'utun', 'br-')
+PHYSICAL_PREFIXES = ('eth', 'en', 'wlan', 'wl')     # wired and Wi-Fi, by Android's names and by desktop Linux's
+WIRED_PREFIXES = ('eth', 'en')
+PROBED_INTERFACES = ('eth0', 'eth1', 'wlan0', 'wlan1')
+PROBE_TARGETS = ('8.8.8.8', '192.168.1.1', '10.0.0.1', '172.16.0.1')
+SUBNETS = tuple(ipaddress.ip_network(n) for n in ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '100.64.0.0/10'))
+SIOCGIFCONF, SIOCGIFADDR = 0x8912, 0x8915          # Linux / Android ioctl numbers
 
 
 def _log(message, level='INFO'):
@@ -56,29 +69,102 @@ def is_lan_address(value):
     return ip.is_private or ip in ipaddress.ip_network('100.64.0.0/10')
 
 
-def lan_ip():
-    """This device's address on the home network, or ''. Kodi's own answer; else the address the system would send from (a UDP
-    socket is only "connected": no packet leaves)."""
+def _is_windows():
+    return os.name == 'nt'
+
+
+def _ifconf(fcntl, sock):
+    """[(name, IPv4)] from SIOCGIFCONF: every interface that is up and has an address. [] when the system refuses."""
+    size = 40 if struct.calcsize('P') == 8 else 32          # sizeof(struct ifreq)
+    buffer = array.array('B', bytes(size * 64))
+    try:
+        answer = fcntl.ioctl(sock.fileno(), SIOCGIFCONF, struct.pack('iP', len(buffer), buffer.buffer_info()[0]))
+    except (OSError, ValueError):
+        return []
+    data = buffer.tobytes()
+    used = min(struct.unpack('iP', answer)[0], len(data))
+    return [(data[at:at + 16].split(b'\0', 1)[0].decode('utf-8', 'replace'), socket.inet_ntoa(data[at + 20:at + 24]))
+            for at in range(0, used - size + 1, size)]
+
+
+def _ifaddr(fcntl, sock, name):
+    """The IPv4 address of one interface (SIOCGIFADDR), or ''."""
+    try:
+        return socket.inet_ntoa(fcntl.ioctl(sock.fileno(), SIOCGIFADDR, struct.pack('256s', name.encode()))[20:24])
+    except (OSError, ValueError):
+        return ''
+
+
+def _interfaces():
+    """[(name, IPv4)] as Android and Linux list them; [] on other systems. No subprocess, no DNS. When the list holds nothing a phone
+    could use, the usual names are asked one by one."""
+    if not sys.platform.startswith(('linux', 'android')):
+        return []
+    try:
+        import fcntl
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            found = _ifconf(fcntl, sock)
+            if not rank_interfaces(found):
+                found += [(name, ip) for name, ip in ((n, _ifaddr(fcntl, sock, n)) for n in PROBED_INTERFACES) if ip]
+            return found
+    except (ImportError, OSError):
+        return []
+
+
+def rank_interfaces(found):
+    """The (name, IPv4) pairs a phone could reach, best first: no loopback, VPN or container interface; wired and Wi-Fi before any other
+    name; then 192.168 > 10 > 172.16-31 > 100.64; then wired before Wi-Fi. One entry per address."""
+    def order(item):
+        name, ip = item
+        address = ipaddress.IPv4Address(ip)
+        subnet = next((rank for rank, net in enumerate(SUBNETS) if address in net), len(SUBNETS))
+        return not name.startswith(PHYSICAL_PREFIXES), subnet, not name.startswith(WIRED_PREFIXES)
+
+    best = {}
+    for name, ip in sorted((i for i in found if not i[0].startswith(VIRTUAL_PREFIXES) and is_lan_address(i[1])), key=order):
+        best.setdefault(ip, name)
+    return [(name, ip) for ip, name in best.items()]
+
+
+def _kodi_ip():
     try:
         import xbmc
-        value = (xbmc.getIPAddress() or '').strip()
-        if is_lan_address(value):
-            return value
+        return (xbmc.getIPAddress() or '').strip()
     except Exception:
-        pass
-    for target in ('8.8.8.8', '192.168.1.1', '10.0.0.1', '172.16.0.1'):
-        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        try:
-            probe.settimeout(0.5)
-            probe.connect((target, 1))
-            value = probe.getsockname()[0]
-            if is_lan_address(value):
-                return value
-        except OSError:
-            pass
-        finally:
-            probe.close()
-    return ''
+        return ''
+
+
+def _probe_ip(target):
+    """The address the system would send from to `target` (a UDP socket is only "connected": no packet leaves), or ''."""
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.settimeout(0.5)
+        probe.connect((target, 1))
+        return probe.getsockname()[0]
+    except OSError:
+        return ''
+    finally:
+        probe.close()
+
+
+def lan_addresses():
+    """This device's addresses on the home network as (source, IPv4) pairs, best first; [] when there is none.
+
+    Android / Linux: the ranked interfaces, because Kodi may report a VPN tunnel's address there. Windows, and when the interfaces
+    cannot be listed: Kodi's own answer first (on Windows it is not fooled by the WSL and virtual-machine adapters), then the
+    addresses the system would send from."""
+    virtual = set()
+    if not _is_windows():
+        found = _interfaces()
+        ranked = rank_interfaces(found)
+        if ranked:
+            return ranked
+        virtual = {ip for name, ip in found if name.startswith(VIRTUAL_PREFIXES)}
+    best = {}
+    for source, ip in [('kodi', _kodi_ip())] + [('route', _probe_ip(target)) for target in PROBE_TARGETS]:
+        if ip not in virtual and is_lan_address(ip):
+            best.setdefault(ip, source)
+    return [(source, ip) for ip, source in best.items()]
 
 
 # ---------------------------------------------------------------- the answers
@@ -328,7 +414,7 @@ class PhoneServer:
     def __init__(self, actions, ports=PORTS, idle_seconds=IDLE_SECONDS):
         self.actions = actions
         self.token = secrets.token_urlsafe(16)
-        self.url, self.port = '', 0
+        self.url, self.port, self.others = '', 0, []
         self._ports, self._idle = ports, idle_seconds
         self._stop = threading.Event()
         self._thread = self._server = None
@@ -339,17 +425,19 @@ class PhoneServer:
 
     def start(self):
         """Listen. False when there is no home network or no free port (the TV window works without the phone)."""
-        ip = lan_ip()
-        self._server = self._bind() if ip else None
+        addresses = lan_addresses()
+        self._server = self._bind() if addresses else None
         if self._server is None:
-            _log('not started (%s)' % ('no free port' if ip else 'no local network address'), 'WARNING')
+            _log('not started (%s)' % ('no free port' if addresses else 'no local network address'), 'WARNING')
             return False
+        source, ip = addresses[0]
         self.port = self._server.server_port
         self.url = 'http://%s:%d/%s/' % (ip, self.port, self.token)
+        self.others = [other for _source, other in addresses[1:]]
         self.touch()
         self._thread = threading.Thread(target=self._serve, name='povil-hub-phone', daemon=True)
         self._thread.start()
-        _log('listening on port %d' % self.port)
+        _log('listening on port %d, address %s (%s), %d other(s)' % (self.port, ip, source, len(self.others)))
         return True
 
     def _bind(self):

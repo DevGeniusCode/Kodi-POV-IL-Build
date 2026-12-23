@@ -13,11 +13,11 @@ PREFIX = 'povil_hub_qr_'
 
 
 def png_from_matrix(matrix, border=4, target=480):
-    """A grey-scale PNG of a square matrix of truthy (black) / falsy (white) modules, with a quiet zone of `border` modules.
-    A module is a whole number of pixels: as many as fit in `target`, at least 3."""
+    """An 8-bit RGB PNG (not grey-scale: not every Android TV build of Kodi shows one) of a square matrix of truthy (black) / falsy
+    (white) modules, with a quiet zone of `border` modules. A module is a whole number of pixels: as many as fit in `target`, at least 3."""
     size = len(matrix) + 2 * border
     scale = max(3, target // size)
-    white, black = b'\xff' * scale, b'\x00' * scale
+    white, black = b'\xff' * (3 * scale), b'\x00' * (3 * scale)
     side = white * border
     blank = b'\x00' + white * size                      # filter type 0, then one white pixel row
     rows = [blank] * (border * scale)
@@ -28,7 +28,7 @@ def png_from_matrix(matrix, border=4, target=480):
     def chunk(tag, data):
         return struct.pack('>I', len(data)) + tag + data + struct.pack('>I', zlib.crc32(tag + data) & 0xffffffff)
 
-    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', size * scale, size * scale, 8, 0, 0, 0, 0))
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', size * scale, size * scale, 8, 2, 0, 0, 0))
             + chunk(b'IDAT', zlib.compress(b''.join(rows), 6)) + chunk(b'IEND', b''))
 
 
@@ -50,20 +50,40 @@ def _folder():
     return xbmcvfs.translatePath('special://temp/')
 
 
+def _log(message, level='INFO'):
+    try:
+        from resources.libs.host_repairs import kodi_utils
+        kodi_utils.log('qr_helper: ' + message, level=level)
+    except Exception:
+        pass
+
+
+def _write(path, data):
+    """Through Kodi's file layer, so its directory cache knows the new file at once; plain open() without Kodi (the offline tests)."""
+    try:
+        from xbmcvfs import File
+    except ImportError:
+        with open(path, 'wb') as handle:
+            handle.write(data)
+        return
+    handle = File(path, 'wb')
+    try:
+        if not handle.write(bytearray(data)):
+            raise OSError('not written')
+    finally:
+        handle.close()
+
+
 def make_qr(text):
     """Write the QR of `text` to a new file and return its path, or '' (show the link and the code as text then)."""
     path = os.path.join(_folder(), '%s%d.png' % (PREFIX, time.time_ns()))
     try:
         data = png_bytes(text)
-        with open(path, 'wb') as handle:
-            handle.write(data)
+        _write(path, data)
+        _log('wrote %s (%d bytes)' % (os.path.basename(path), len(data)))     # never the text itself: it holds a code or a token
         return path
     except Exception as exc:
-        try:
-            from resources.libs.host_repairs import kodi_utils
-            kodi_utils.log('qr_helper: no QR image (%s)' % type(exc).__name__, level='WARNING')     # never the text itself
-        except Exception:
-            pass
+        _log('no QR image (%s)' % type(exc).__name__, 'WARNING')
         return ''
 
 

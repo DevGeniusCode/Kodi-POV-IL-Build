@@ -134,7 +134,9 @@ def settle_at_start():
             return
         _remove_park_file()     # a leftover of a Kodi that was killed inside a window
         if get_mode() == ON:
-            _log('found "install updates automatically" at start: back to NOTIFY (a window did not close)', xbmc.LOGWARNING)
+            # Expected on a new install, where this is still Kodi's own default: not a warning
+            _log('add-on updates were on "install automatically" at start (Kodi\'s default on a new install, or an update window '
+                 'that did not close): set to NOTIFY')
             set_mode(NOTIFY)
     except Exception as err:
         _log('start check failed: {0}'.format(err), xbmc.LOGWARNING)

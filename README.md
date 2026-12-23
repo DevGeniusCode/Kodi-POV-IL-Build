@@ -360,6 +360,8 @@ and has two faces on one engine:
 - **The TV window** (`hub_window.py`, `AccountHub.xml`) needs only the remote: choose a service, then scan the QR code or type the code shown.
 - **The phone page** (`phone_server.py`, `phone_ui.py`): the window shows a QR code of `http://<box>:<port>/<random token>/`, a Hebrew page on the
   local network that does the same. Ports 8775-8795 (Gemini's pairing has 8765-8769); any request without the token gets a 404.
+  On Android / Linux the address is taken from the network interfaces (VPN and virtual ones skipped, wired and Wi-Fi first), on Windows from
+  Kodi; other addresses of a box on two networks are listed under the link.
 
 | Module | Role |
 |---|---|
