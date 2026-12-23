@@ -114,9 +114,6 @@ if (profile_hooks.notifications_allowed() and CONFIG.ENABLE_NOTIFICATION == 'Yes
 else:
     logging.log('[Notifications] Not Enabled', level=xbmc.LOGINFO)
 
-# FIRST BUILD LAUNCH: build skin switch notification
-notifications.first_launch_skin_notice()
-
 # APK installs that never ran a wizard-driven Fresh Install: register the build
 build_check.autoset_buildname_for_apk()
 
@@ -169,3 +166,7 @@ except Exception as e:
     logging.log("[IL Fetcher] Failed to start background service: {0}".format(e), level=xbmc.LOGERROR)
 
 language_sync.sync_pov_language_file()
+
+# FIRST BUILD LAUNCH: the skin notice, then the welcome screen. LAST on purpose: its button opens the Account Hub, and no
+# dialog of start-up may come on top of the Hub. (autoset_buildname_for_apk above marks an old APK install as already told.)
+notifications.first_launch_skin_notice()

@@ -85,7 +85,7 @@ service.subtitles.kodipovilai/
         │   ├── probes/{remote,audio,cache,bundle}.py · align/{common,estimate,verify,regions,piecewise,retime}.py
         ├── delivery/{kodi_player,rtl}.py · delivery/download/{state,links,deliver}.py   DownloadState (8 slots)
         ├── autosub/{player,policy,fast_lane,embedded_retry}.py
-        └── ui/{chooser,chooser_rows,manual_prompts,listing,dialogs,filename_publisher}.py · ui/settings_actions/{gemini,cache,engine}.py
+        └── ui/{chooser,chooser_rows,manual_prompts,listing,dialogs,filename_publisher}.py · ui/settings_actions/{gemini,gemini_handoff,cache,engine}.py
 ```
 
 Contract and tests live outside the add-on: `.github/scripts/check_subs_contract.py` · `.github/scripts/subs_contract/` (fixtures, golden
@@ -330,7 +330,7 @@ Read from the code, not run on files. SubSync needs a TIMING REFERENCE for the s
 ## 7. Public surface (byte-identical; other add-ons, skins and the Wizard call it)
 
 * Kodi hooks: `xbmc.subtitle.module` = `default.py`, `xbmc.service` = `service.py`; `subtitles.tv` / `subtitles.movie` in `guisettings.xml` = the add-on id.
-* `RunScript(service.subtitles.kodipovilai,action=...)`: `choose_subs` (skins), `connect_gemini` (frozen Wizard patch `pov_myservices`), `search`, `manualsearch`, `download`, `translate_file`, `bg_translate_picker`, `he_avail`, `cancel_translation`, `unsync` (cancel the automatic sync of the current subtitle, section 5.4.1), and the settings buttons (`open_aistudio`, `test_connection`, `show_gemini_usage`, `open_tmdb_notice`, `clear_cache`, `pool_share_cache(_run)`, `purge_temp`, `engine_test`). The Telegram actions are gone for good.
+* `RunScript(service.subtitles.kodipovilai,action=...)`: `choose_subs` (skins), `connect_gemini` (frozen Wizard patch `pov_myservices`), `import_gemini_key` / `clear_gemini_key` (a key handed over in a file, see `ui/settings_actions/gemini_handoff.py`), `search`, `manualsearch`, `download`, `translate_file`, `bg_translate_picker`, `he_avail`, `cancel_translation`, `unsync` (cancel the automatic sync of the current subtitle, section 5.4.1), and the settings buttons (`open_aistudio`, `test_connection`, `show_gemini_usage`, `open_tmdb_notice`, `clear_cache`, `pool_share_cache(_run)`, `purge_temp`, `engine_test`). The Telegram actions are gone for good.
 * `Addon.OpenSettings(service.subtitles.kodipovilai)` (Wizard `skins/af3_tools`, `profiles/build_profiles`, Onyx `Home.xml`, `widget_baselines`).
 * Window properties: `subs.player_filename`, `MoranSubsChooserOpen`, `povil.embedded_*`, `moransubs.*` (new: `moransubs.embedded_miss`, `moransubs.ids_cache`, `moransubs.current_subsync_undo.<token>`), `subs.sync.offset` / `subs.sync.mode` (the applied auto-sync, section 5.4.1).
 * `resources/lib/he_sub_match.py`: imported by bare name by POV / Umbrella hooks (`prewarm`, `release_names`, `embedded_names`, `confirmed_releases`, `label_prefix`).

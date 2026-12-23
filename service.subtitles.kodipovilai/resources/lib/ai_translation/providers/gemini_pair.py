@@ -92,7 +92,7 @@ _DASH_LIKE = (
 _DASH_TO_ASCII = str.maketrans({c: '-' for c in _DASH_LIKE})
 
 
-def _sanitize_key(raw):
+def sanitize_key(raw):
     """Strip every byte iOS Safari might have inserted into a pasted
     API key. Order matters: NFKC normalises full-width / smart-quoted
     variants to their ASCII equivalents BEFORE we filter, so e.g. a
@@ -199,7 +199,7 @@ _HTML_FORM = '''<!doctype html>
   </div>
 <script>
 "use strict";
-// sanitize() is byte-parity with the server-side _sanitize_key (proven).
+// sanitize() is byte-parity with the server-side sanitize_key (proven).
 var DASH = /[‐‑‒–—―⁃−﹘﹣－]/g;
 function sanitize(raw) {
   if (!raw) return '';
@@ -373,9 +373,9 @@ def _make_handler(state, secret):
             # quotes / non-breaking spaces / zero-width chars into a
             # pasted API key even with autocorrect=off. The Gemini
             # API rejects those with 400 and the user sees no clue
-            # why. _sanitize_key normalises NFKC then keeps only the
+            # why. sanitize_key normalises NFKC then keeps only the
             # ASCII charset Google's keys actually use.
-            key = _sanitize_key(submitted)
+            key = sanitize_key(submitted)
             if not key:
                 self._send(200, _HTML_DONE_EMPTY)
                 return

@@ -143,8 +143,8 @@ NOTICES = []
 module('resources.libs.common.config', CONFIG=types.SimpleNamespace(ADDON_PATH='', ADDONTITLE='Kodi POV IL Wizard'))
 module('resources.libs.common.logging', log=lambda msg, level=0: LOG.append(str(msg)), log_notify=lambda title, msg, **k: NOTICES.append(msg))
 
-from resources.libs.accounts_auth import (auth_flows, hub, hub_actions, hub_window, mirror_state, phone_server, phone_ui,  # noqa: E402
-                                          qr_helper, services, static_mirror)
+from resources.libs.accounts_auth import (auth_flows, gemini_bridge, hub, hub_actions, hub_window, mirror_state,  # noqa: E402
+                                          phone_server, phone_ui, qr_helper, services, static_mirror)
 from resources.libs.common import log_privacy  # noqa: E402
 from resources.libs.host_repairs import (addon_settings_safe, mdblist_umbrella_mirror, trakt_umbrella_mirror,  # noqa: E402
                                          umbrella_watch_source)
@@ -257,6 +257,15 @@ class LogPrivacy(unittest.TestCase):
                      '{"easynews_password": "pa ss,word x"}', "easynews_password='pa ss word, x'", '"trakt.expires": 1766480000'):
             masked = log_privacy.mask(line)
             self.assertNotRegex(masked, r'pa ss|word, x|1766480000', line)
+
+    def test_gemini_keys_and_handoffs(self):
+        for key in ('AIza' + 'b' * 22, 'AIza' + 'Sy-_' * 9, 'AQ.Ab8' + 'x' * 40):
+            for line in ('key ' + key, 'x-goog-api-key: ' + key, 'gemini_api_key=' + key, '"api_key": "%s"' % key):
+                self.assertNotIn(key[8:], log_privacy.mask(line), line)
+        token = '0123456789abcdef' * 2
+        for line in ('special://temp/gemini_handoff_%s.json' % token,
+                     'RunScript(service.subtitles.kodipovilai,action=import_gemini_key,token=%s)' % token):
+            self.assertNotIn(token, log_privacy.mask(line), line)
 
     def test_ordinary_lines_stay(self):
         for line in ('<setting id="results.quality">4K</setting>', 'tb.enabled=true', '"watched_indicators": "2"', '<setting id="tb.token" />',
@@ -1423,11 +1432,44 @@ class PhoneServer(Case):
         self.assertNoLeak(SECRET)
         finish(actions)
 
-    def test_gemini_is_for_the_tv(self):
+    def test_gemini_has_its_own_form(self):
         install('service.subtitles.kodipovilai')
-        status, answer = self.post('start', {'service_id': 'gemini'})
-        self.assertEqual((status, answer), (200, {'status': 'tv_only', 'message': 'לחיבור Gemini המשך מהמסך בטלוויזיה'}))
-        self.assertEqual((self.engine.views, BUILTINS), ([], []))
+        for route in ('start', 'disconnect'):
+            status, answer = self.post(route, {'service_id': 'gemini'})
+            self.assertEqual((status, answer), (200, phone_server.GEMINI_FORM), route)
+        self.assertEqual((self.engine.views, self.actions.jobs(), BUILTINS), ([], [], []))
+
+    def test_gemini_save_and_clear(self):
+        key, got = 'AIza' + 'Fake-Key_' * 4, []
+        done = lambda *a: got.append(a) or {'ok': True, 'message': 'בוצע'}
+        with mock.patch.object(gemini_bridge, 'save_gemini_key', done), mock.patch.object(gemini_bridge, 'clear_gemini_key', done):
+            for body in ({'action': 'save', 'api_key': ' \u201c%s\u201d ' % key}, {'action': 'clear'}):
+                status, answer = self.post('gemini', body)
+                self.assertEqual((status, answer['status'], set(answer)), (200, 'accepted', {'status', 'job'}))
+                job = finish(self.actions, answer)
+                self.assertEqual((job['service_id'], job['state'], job['message']), ('gemini', 'done', 'בוצע'))
+        self.assertEqual(got, [(key,), ()])
+        for body in ({}, {'action': 'save'}, {'action': 'save', 'api_key': '  '}, {'action': 'save', 'api_key': 7}, {'action': 'x'}):
+            self.assertEqual(self.post('gemini', body)[0], 400, body)
+        self.ask('GET', 'api/status')
+        self.assertNotIn(key, '\n'.join(self.bodies))
+        self.assertNoLeak(key)
+
+    def test_two_keys_in_a_row_are_both_saved_one_at_a_time(self):
+        running, most, got, gate = [], [], [], threading.Event()
+
+        def slow(key):
+            running.append(key)
+            most.append(len(running))
+            gate.wait(5)
+            got.append(running.pop())
+            return {'ok': True, 'message': ''}
+        with mock.patch.object(gemini_bridge, 'save_gemini_key', slow):
+            answers = [self.post('gemini', {'action': 'save', 'api_key': key})[1] for key in ('first', 'second')]
+            gate.set()
+            for answer in answers:
+                finish(self.actions, answer)
+        self.assertEqual((sorted(got), max(most)), (['first', 'second'], 1))
 
     def test_easynews_is_cleaned_and_saved(self):
         self.assertEqual(self.post('easynews', {'username': 'dana', 'password': ' \u200e '})[0], 400)
@@ -1527,7 +1569,7 @@ class PhonePage(unittest.TestCase):
     def test_what_the_page_needs(self):
         for text in ('dir="rtl"', 'lang="he"', '<bdi dir="ltr">', "document.execCommand('copy')", 'navigator.clipboard', 'noopener noreferrer',
                      '#0E131A', '#161E29', '#E2BD6F', '#ECF1F6', '#A5B4C5', 'העתק קוד', 'פתח עמוד אישור', 'ממתין לאישור...', 'POLL_MS = 1500',
-                     'המשך מהמסך בטלוויזיה', 'סנכרן שירותי דבריד מהפרופיל הראשי', 'ללא הצפנה'):
+                     'מאמת ושומר מפתח...', 'החלף מפתח', 'type="password"', 'סנכרן שירותי דבריד מהפרופיל הראשי', 'ללא הצפנה'):
             self.assertIn(text, self.PAGE)
         self.assertRegex(self.PAGE, r'<bdi dir="ltr">HTTP</bdi>')
 
@@ -1541,7 +1583,7 @@ class PhonePage(unittest.TestCase):
     def test_no_secret_in_the_page(self):
         for value in (auth_flows.PREMIUMIZE_CLIENT_ID, auth_flows.REAL_DEBRID_CLIENT_ID):
             self.assertNotIn(value, self.PAGE)
-        self.assertNotRegex(self.PAGE, r'client_secret|access_token|api_key')
+        self.assertNotRegex(self.PAGE, r'client_secret|access_token|AIza[\w-]{10,}')
 
     def test_the_script_calls_only_routes_that_exist(self):
         called = set(re.findall(r"act\('(\w+)'", self.PAGE))
@@ -1684,12 +1726,41 @@ class TvWindow(Case):
         self.settle()
         self.assertEqual(get(POV, 'tb.token'), '')
 
-    def test_gemini_runs_after_the_window(self):
+    def test_gemini_pairing_runs_after_the_window(self):
         install('service.subtitles.kodipovilai')
         self.window.pump()
+        self.dialog.select.return_value = 1
         self.click('gemini')
         self.assertTrue(self.window.closed)
         self.assertEqual((self.window.after, BUILTINS), ('RunScript(service.subtitles.kodipovilai,action=connect_gemini)', []))
+
+    def test_a_gemini_key_typed_with_the_remote(self):
+        install('service.subtitles.kodipovilai')
+        got = []
+        self.window.pump()
+        self.dialog.select.return_value, self.dialog.input.return_value = 0, ' AIzaTyped '
+        with mock.patch.object(gemini_bridge, 'save_gemini_key', lambda key: got.append(key) or {'ok': True, 'message': 'נשמר'}):
+            self.click('gemini')
+            self.settle()
+        self.assertEqual((got, self.window.closed, self.window.after), (['AIzaTyped'], False, ''))
+        self.assertEqual(NOTICES, ['מאמת ושומר מפתח...', 'נשמר'])
+        self.assertEqual(len(self.dialog.select.call_args[0][1]), 2)         # not connected: nothing to disconnect
+        self.assertNoLeak('AIzaTyped')
+
+    def test_gemini_disconnect_asks_first(self):
+        install('service.subtitles.kodipovilai')
+        WINDOW[services.GEMINI_PROPERTY] = 'true'
+        got = []
+        self.window.pump()
+        self.dialog.select.return_value, self.dialog.yesno.return_value = 2, False
+        with mock.patch.object(gemini_bridge, 'clear_gemini_key', lambda: got.append(1) or {'ok': True, 'message': ''}):
+            self.click('gemini')
+            self.settle()
+            self.assertEqual(got, [])
+            self.dialog.yesno.return_value = True
+            self.click('gemini')
+            self.settle()
+        self.assertEqual(got, [1])
 
     def test_the_watched_question_once_and_the_phone_first(self):
         put(POV, trakt__token='t', mdblist__token='m')
@@ -1984,6 +2055,13 @@ class Welcome(Case):
             self.assertEqual(done, ['skin notice', 'welcome', 'dismissed'])
             self.assertEqual(BUILTINS, ['RunPlugin(plugin://%s/?mode=account_hub)' % WIZARD] if connect else [])
 
+    def test_no_start_up_step_comes_after_the_welcome_screen(self):
+        """Its button opens the Hub: a question asked later would cover it."""
+        with open(os.path.join(REPO, WIZARD, 'startup.py'), encoding='utf-8') as handle:
+            source = handle.read()
+        self.assertEqual(source.count('first_launch_skin_notice()'), 1)
+        self.assertTrue(source.rstrip().endswith('\nnotifications.first_launch_skin_notice()'))
+
     def test_the_file(self):
         root = ET.parse(os.path.join(REPO, WIZARD, 'resources', 'skins', 'Default', '1080i', 'Contact.xml')).getroot()
         controls = {c.get('id'): c for c in root.iter('control') if c.get('id')}
@@ -1998,6 +2076,7 @@ class Welcome(Case):
         self.assertGreater(right - left, 250)
         self.assertGreaterEqual(top, box('104')[3])                     # under the text
         self.assertLessEqual(right, box('105')[0])                      # beside the scrollbar
+        self.assertEqual((box('105')[1], box('105')[3]), (box('104')[1], box('104')[3]))     # as tall as the text
         self.assertTrue(right <= 950 and bottom <= 590, 'outside the panel')
         for tag in ('onup', 'onleft', 'onright'):
             self.assertEqual(controls['106'].findtext(tag), '105', tag)
@@ -2005,7 +2084,113 @@ class Welcome(Case):
             self.assertEqual(controls['105'].findtext(tag), '106', tag)
 
 
-# ------------------------------------------------------------------------------------------------ 16. FENtastic's Quick Settings
+# ------------------------------------------------------------------------------------------------ 16. the Gemini key handoff
+KEY = 'AIza' + 'Fake-Key_' * 4
+SUBS = 'service.subtitles.kodipovilai'
+
+
+class Bridge(Case):
+    """gemini_bridge against a scripted subtitle add-on: self.reply is what it answers ('ok', 'error:<code>', None = nothing)."""
+
+    def setUp(self):
+        super().setUp()
+        self.reply, self.commands, self.files = 'ok', [], []
+        for patcher in (mock.patch.object(sys.modules['xbmc'], 'getCondVisibility', lambda condition: SUBS in condition),
+                        mock.patch.object(sys.modules['xbmc'], 'executebuiltin', self.run_script),
+                        mock.patch.object(gemini_bridge, 'TIMEOUT', 0.05)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def run_script(self, command, *args):
+        self.commands.append(command)
+        token = command.rstrip(')').split('token=')[1]
+        path = os.path.join(FOLDERS['special://temp/'], 'gemini_handoff_%s.json' % token)
+        if os.path.isfile(path):
+            with open(path, encoding='utf-8') as handle:
+                self.files.append(json.load(handle))
+        if self.reply is not None:
+            WINDOW[gemini_bridge.RESULT_PROPERTY] = '%s:%s' % (token, self.reply)
+
+    def assertNothingLeft(self):
+        self.assertEqual([n for n in os.listdir(FOLDERS['special://temp/']) if n.startswith('gemini_handoff_')], [])
+        self.assertNotIn(KEY, '\n'.join(self.commands + list(WINDOW.values())))
+        self.assertNoLeak(KEY)
+
+    def test_save(self):
+        answer = gemini_bridge.save_gemini_key(' \u201c%s\u201d\u200f\n' % KEY)
+        self.assertEqual(answer, {'ok': True, 'message': gemini_bridge.SAVED})
+        self.assertRegex(self.commands[0], r'^RunScript\(%s,action=import_gemini_key,token=[0-9a-f]{32}\)$' % SUBS)
+        self.assertEqual((self.files[0]['key'], set(self.files[0])), (KEY, {'key', 'ts'}))
+        self.assertLess(abs(time.time() - self.files[0]['ts']), 5)
+        self.assertNotIn(gemini_bridge.RESULT_PROPERTY, WINDOW)        # consumed
+        self.assertNothingLeft()
+        gemini_bridge.save_gemini_key(KEY)
+        self.assertNotEqual(self.commands[0], self.commands[1])        # a new token every time
+
+    def test_clear(self):
+        self.assertEqual(gemini_bridge.clear_gemini_key(), {'ok': True, 'message': gemini_bridge.CLEARED})
+        self.assertIn('action=clear_gemini_key,token=', self.commands[0])
+        self.assertEqual(self.files, [])
+        self.assertNothingLeft()
+
+    def test_refusals(self):
+        for code in ('invalid', 'network', 'expired', 'empty', 'save_failed', 'missing_file', 'something_new'):
+            self.reply = 'error:' + code
+            answer = gemini_bridge.save_gemini_key(KEY)
+            self.assertEqual((answer['ok'], answer['message']), (False, gemini_bridge.ERRORS.get(code, gemini_bridge._FAILED)), code)
+            self.assertNothingLeft()
+
+    def test_no_answer(self):
+        self.reply = None
+        WINDOW[gemini_bridge.RESULT_PROPERTY] = '%s:ok' % ('f' * 32)      # someone else's
+        answer = gemini_bridge.save_gemini_key(KEY)
+        self.assertEqual(answer, {'ok': False, 'message': gemini_bridge.ERRORS['timeout']})
+        self.assertEqual(WINDOW.pop(gemini_bridge.RESULT_PROPERTY), '%s:ok' % ('f' * 32))
+        self.assertNothingLeft()
+
+    def test_without_the_subtitle_addon(self):
+        with mock.patch.object(sys.modules['xbmc'], 'getCondVisibility', lambda condition: False):
+            for answer in (gemini_bridge.save_gemini_key(KEY), gemini_bridge.clear_gemini_key()):
+                self.assertEqual(answer, {'ok': False, 'message': gemini_bridge.NO_ADDON})
+        self.assertEqual(self.commands, [])
+        self.assertNothingLeft()
+
+    def test_nothing_to_save(self):
+        for value in ('', '  \u200f "" ', None, 'x' * (gemini_bridge.MAX_KEY + 1)):
+            self.assertFalse(gemini_bridge.save_gemini_key(value)['ok'], value)
+        self.assertEqual(self.commands, [])
+
+    def test_with_the_real_subtitle_handler(self):
+        """Both ends of the contract together: the file the bridge writes, the command it runs, the answer it waits for."""
+        saved, published = {}, []
+        core = types.ModuleType('resources.lib.core')
+        core.settings = types.SimpleNamespace(set_setting=lambda key, value: saved.__setitem__(key, value) or True)
+        core.gemini_state = types.SimpleNamespace(publish=published.append)
+        core.kodi = types.SimpleNamespace(log=lambda msg, level='INFO': LOG.append(msg), home_window=Window)
+        validator = types.SimpleNamespace(test_key=lambda key, timeout: 'model', InvalidKey=type('InvalidKey', (Exception,), {}),
+                                          GeminiError=type('GeminiError', (Exception,), {}))
+        providers = types.ModuleType('resources.lib.ai_translation.providers')
+        providers.gemini, providers.gemini_pair = validator, gemini_pair
+        stubs = {'resources.lib': types.ModuleType('resources.lib'), 'resources.lib.core': core,
+                 'resources.lib.ai_translation': types.ModuleType('resources.lib.ai_translation'),
+                 'resources.lib.ai_translation.providers': providers}
+        with mock.patch.dict(sys.modules, stubs):
+            handoff = load('povil_gemini_handoff', SUBS, 'resources', 'lib', 'ui', 'settings_actions', 'gemini_handoff.py')
+
+            def run_script(command, *args):
+                params = dict(part.split('=') for part in command.rstrip(')').split(',')[1:])
+                {'import_gemini_key': handoff.handle_import_gemini_key,
+                 'clear_gemini_key': handoff.handle_clear_gemini_key}[params['action']](params)
+            with mock.patch.object(sys.modules['xbmc'], 'executebuiltin', run_script):
+                self.assertEqual(gemini_bridge.save_gemini_key(KEY), {'ok': True, 'message': gemini_bridge.SAVED})
+                self.assertEqual((saved, published), ({'api_key': KEY}, [True]))
+                self.assertEqual(gemini_bridge.clear_gemini_key(), {'ok': True, 'message': gemini_bridge.CLEARED})
+                self.assertEqual((saved, published), ({'api_key': ''}, [True, False]))
+        self.assertEqual(handoff.RESULT_PROPERTY, gemini_bridge.RESULT_PROPERTY)
+        self.assertNothingLeft()
+
+
+# ------------------------------------------------------------------------------------------------ 17. FENtastic's Quick Settings
 class QuickSettings(unittest.TestCase):
     @staticmethod
     def parse(name):

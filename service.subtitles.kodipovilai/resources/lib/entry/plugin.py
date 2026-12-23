@@ -21,6 +21,7 @@ from resources.lib.ui.listing import handle_manualsearch, handle_search
 from resources.lib.ui.settings_actions.cache import handle_clear_cache, handle_pool_share_cache, handle_pool_share_cache_run, handle_purge_temp
 from resources.lib.ui.settings_actions.engine import handle_engine_test
 from resources.lib.ui.settings_actions.gemini import handle_connect_gemini, handle_open_aistudio, handle_open_tmdb_notice, handle_show_gemini_usage, handle_test_connection
+from resources.lib.ui.settings_actions.gemini_handoff import handle_clear_gemini_key, handle_import_gemini_key
 
 
 # action -> handler. The directory actions get Kodi's plugin handle; the RunScript / settings actions get the
@@ -34,6 +35,8 @@ PARAMS_ACTIONS = {
     'open_aistudio': handle_open_aistudio,
     'test_connection': handle_test_connection,
     'connect_gemini': handle_connect_gemini,
+    'import_gemini_key': handle_import_gemini_key,
+    'clear_gemini_key': handle_clear_gemini_key,
     'show_gemini_usage': handle_show_gemini_usage,
     'open_tmdb_notice': handle_open_tmdb_notice,
     'clear_cache': handle_clear_cache,

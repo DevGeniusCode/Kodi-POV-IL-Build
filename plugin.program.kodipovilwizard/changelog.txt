@@ -1,3 +1,9 @@
+0.5.20
+- Account Hub: the Gemini key is set, replaced and removed inside the Hub, with the remote (keyboard) or from the phone page. The key goes to the subtitle add-on in a short-lived file that is deleted when read, and is checked with Google before it is saved. The subtitle add-on's own QR pairing is still offered.
+- Welcome screen: the scrollbar no longer sticks out below the panel.
+- First launch: the skin notice and the welcome screen come after every other start-up question, so nothing pops up over the Account Hub.
+- Send log: short and new-format Google keys and the name of a key handoff file are masked too.
+
 0.5.19
 - Account Hub on Android TV: the phone page's address is the one of the network card. With a VPN on, Kodi could report the tunnel's address, which a phone cannot reach. Android / Linux now list the interfaces and prefer wired and Wi-Fi ones; Windows still uses Kodi's answer. A box on two networks also shows its other addresses under the link.
 - QR codes are RGB pictures written through Kodi's file layer and shown without the texture cache.

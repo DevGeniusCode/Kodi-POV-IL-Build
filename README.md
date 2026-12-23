@@ -371,12 +371,15 @@ and has two faces on one engine:
 | `hub_actions.py` | What both screens call: logins, one settings write at a time off the screen's thread, results as plain data |
 | `hub_window.py`, `phone_server.py`, `phone_ui.py`, `qr_helper.py` | The two screens and the local QR images |
 | `hub.py` | `open_hub()` and "sync to Umbrella now"; POV's own accounts screen is the fallback when the window cannot open |
+| `gemini_bridge.py` | Hands a Gemini key to the subtitle add-on, or asks it to delete it, without reading its settings |
 
 Rules: tokens and passwords never leave Kodi (no HTTP answer, no log line); an Easynews password typed on the phone travels to Kodi over plain HTTP on
 the home network, and the page says so. **Real-Debrid is authorized separately** for POV, for Umbrella and for each profile, because its tokens rotate
 and a shared pair can stop working. Gemini belongs to the subtitle add-on: the Hub shows its state from the window property
-`kodipovilai.gemini.configured`, and closes before it starts the add-on's own pairing. In a **child profile** the Hub asks for the parent's code (Kodi's
-master lock). A secondary profile can take the main profile's fixed-key debrid services; Real-Debrid only by an explicit choice; Trakt, MDBList and
+`kodipovilai.gemini.configured`. A key typed with the remote or pasted on the phone goes to that add-on through `action=import_gemini_key`: a
+short-lived file in `special://temp` (only a random token is in the command), which the add-on deletes when it reads it, checks with Google and
+saves; `action=clear_gemini_key` removes it. The add-on's own QR pairing is still offered, and the Hub closes before it starts it. In a **child
+profile** the Hub asks for the parent's code (Kodi's master lock). A secondary profile can take the main profile's fixed-key debrid services; Real-Debrid only by an explicit choice; Trakt, MDBList and
 TMDb never.
 
 ---
@@ -791,7 +794,8 @@ source‑hook patches live in the Wizard's patch registry ([§6](#6-runtime-cros
   forms. It **falls back to existing human Hebrew subtitles** when available and
   never wastes API quota on already‑translated content.
 - **Gemini setup** is reached from the Account Hub (§3.C) and the add-on's own settings, and runs in
-  the addon's own `default.py` (`action=connect_gemini`) via `RunScript`.
+  the addon's own `default.py` via `RunScript`: `action=connect_gemini` (pairing or typing), and
+  `action=import_gemini_key` / `clear_gemini_key` for a caller with a screen of its own.
 - It provides the **DarkSubs‑style** auto‑subtitle UX (immediate top overlay,
   per‑source status) **natively** — the old DarkSubs/`All_Subs` addon it replaced
   is gone (see [§10](#10-removed--legacy-components)). Comments that mention

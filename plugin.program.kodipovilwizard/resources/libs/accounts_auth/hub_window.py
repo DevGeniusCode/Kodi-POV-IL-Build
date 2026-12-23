@@ -318,15 +318,33 @@ class AccountHubWindow(xbmcgui.WindowXMLDialog):
         if row['state'] == services.UNAVAILABLE:
             xbmcgui.Dialog().ok(row['name'], 'התוסף שמנהל את החיבור הזה לא מותקן.')
         elif service_id == 'gemini':
-            # The subtitle add-on opens dialogs and a pairing page of its own: this window has to be gone first
-            self.after = services.BY_ID['gemini']['action']
-            self.close()
+            self._gemini_menu(row)
         elif row['state'] in CONNECTED_STATES:
             self._connected_menu(row)
         elif row['auth'] == 'password':
             self._easynews(row)
         else:
             self._login(service_id)
+
+    def _gemini_menu(self, row):
+        """A key typed here goes to the subtitle add-on through gemini_bridge; its own QR pairing stays one choice away."""
+        choices = [('type', 'הזן/החלף מפתח Gemini במקלדת'), ('pair', 'צימוד עם QR נפרד (תוסף הכתוביות)')]
+        if row['state'] == services.CONNECTED:
+            choices.append(('disconnect', 'נתק Gemini'))
+        picked = xbmcgui.Dialog().select('%s: %s' % (row['name'], row['state_label']), [label for _name, label in choices])
+        choice = choices[picked][0] if picked >= 0 else ''
+        if choice == 'type':
+            key = xbmcgui.Dialog().input('מפתח Gemini (API Key)').strip()
+            if key:
+                logging.log_notify(TITLE, 'מאמת ושומר מפתח...', times=4000)
+                self.actions.save_gemini(key)
+        elif choice == 'pair':
+            # The subtitle add-on opens dialogs and a pairing page of its own: this window has to be gone first
+            self.after = services.BY_ID['gemini']['action']
+            self.close()
+        elif choice == 'disconnect':
+            if xbmcgui.Dialog().yesno(TITLE, 'לנתק את Gemini?\nהמפתח יימחק מתוסף הכתוביות.'):
+                self.actions.clear_gemini()
 
     def _connected_menu(self, row):
         password = row['auth'] == 'password'

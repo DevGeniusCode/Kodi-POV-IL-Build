@@ -26,7 +26,7 @@ import sys
 import threading
 import time
 
-from resources.libs.accounts_auth import auth_flows, hub_actions, phone_ui, services
+from resources.libs.accounts_auth import auth_flows, gemini_bridge, hub_actions, phone_ui, services
 
 PORTS = range(8775, 8796)
 GEMINI_PORTS = range(8765, 8770)        # the subtitle add-on's own pairing page
@@ -38,7 +38,7 @@ MAX_FIELD = 200                         # characters of a typed name or password
 
 HEADERS = (('Cache-Control', 'no-store'), ('Referrer-Policy', 'no-referrer'), ('X-Content-Type-Options', 'nosniff'),
            ('X-Frame-Options', 'DENY'), ('Connection', 'close'))
-TV_ONLY = {'status': 'tv_only', 'message': 'לחיבור Gemini המשך מהמסך בטלוויזיה'}
+GEMINI_FORM = {'status': 'use_form', 'message': 'מדביקים את מפתח Gemini בטופס שבכרטיס ולוחצים "שמור"'}
 
 # Interfaces a phone on the home network cannot reach: loopback, VPN tunnels, containers
 VIRTUAL_PREFIXES = ('lo', 'tun', 'tap', 'ppp', 'wg', 'ipsec', 'docker', 'veth', 'tailscale', 'utun', 'br-')
@@ -228,7 +228,7 @@ def _job(job):
 def api_start(actions, data):
     service_id = _known(data.get('service_id'))
     if service_id == 'gemini':
-        return dict(TV_ONLY)
+        return dict(GEMINI_FORM)
     if service_id not in auth_flows.FLOWS:
         raise BadRequest(auth_flows.ERRORS['unsupported'])
     return {'status': 'ok', 'session': public_session(actions.start(service_id, phone=True))}
@@ -251,8 +251,19 @@ def api_easynews(actions, data):
 def api_disconnect(actions, data):
     service_id = _known(data.get('service_id'))
     if service_id == 'gemini':
-        return dict(TV_ONLY)
+        return dict(GEMINI_FORM)
     return _job(actions.disconnect(service_id))
+
+
+def api_gemini(actions, data):
+    if data.get('action') == 'clear':
+        return _job(actions.clear_gemini())
+    if data.get('action') != 'save':
+        raise BadRequest('בקשה לא תקינה')
+    key = gemini_bridge.clean_key(data.get('api_key'))
+    if not key:
+        raise BadRequest(gemini_bridge.ERRORS['empty'])
+    return _job(actions.save_gemini(key))
 
 
 def api_watched_source(actions, data):
@@ -266,7 +277,8 @@ def api_sync_master(actions, data):
 
 
 POST_ROUTES = {
-    'api/start': api_start, 'api/cancel': api_cancel, 'api/easynews': api_easynews, 'api/disconnect': api_disconnect,
+    'api/start': api_start, 'api/cancel': api_cancel, 'api/easynews': api_easynews, 'api/gemini': api_gemini,
+    'api/disconnect': api_disconnect,
     'api/watched_source': api_watched_source, 'api/sync_umbrella': lambda actions, data: _job(actions.sync_umbrella()),
     'api/sync_master': api_sync_master,
 }

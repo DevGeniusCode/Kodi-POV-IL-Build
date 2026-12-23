@@ -3,7 +3,7 @@
 
 Reads:   snapshot() (services, Umbrella, the master profile), sessions() (the logins), jobs(), watched_pending()
 Logins:  start(service_id), cancel(session_id)      the shared auth_flows.ENGINE does the work
-Writes:  save_easynews, disconnect, watched_source, sync_umbrella, sync_master, copy_realdebrid
+Writes:  save_easynews, save_gemini, clear_gemini, disconnect, watched_source, sync_umbrella, sync_master, copy_realdebrid
 
 A write returns a job dict at once and runs on a thread of its own, one at a time, so a click on the TV and a click on the phone
 never write together and neither screen waits for the network. Any thread may call any method; nothing here touches a window.
@@ -15,7 +15,7 @@ import threading
 import time
 import uuid
 
-from resources.libs.accounts_auth import auth_flows, services
+from resources.libs.accounts_auth import auth_flows, gemini_bridge, services
 
 RUNNING, DONE, FAILED = 'running', 'done', 'failed'
 READ_TTL = 4.0          # seconds a snapshot serves both screens (a read parses POV's and Umbrella's settings files)
@@ -134,6 +134,18 @@ class Actions:
             return good, 'פרטי Easynews נשמרו' if good else result['error_text']
         return self._submit('easynews', 'easynews', work)
 
+    def save_gemini(self, api_key):
+        def work():
+            result = gemini_bridge.save_gemini_key(api_key)
+            return result['ok'], result['message']
+        return self._submit('gemini_save', 'gemini', work)
+
+    def clear_gemini(self):
+        def work():
+            result = gemini_bridge.clear_gemini_key()
+            return result['ok'], result['message']
+        return self._submit('gemini_clear', 'gemini', work)
+
     def disconnect(self, service_id):
         name = services.BY_ID[service_id]['name']
 
@@ -193,7 +205,7 @@ class Actions:
             if self._closed:
                 raise Closed
             for job in self._jobs:
-                if job['state'] == RUNNING and (job['action'], job['service_id']) == (action, service_id) and action != 'easynews':
+                if job['state'] == RUNNING and (job['action'], job['service_id']) == (action, service_id) and action not in ('easynews', 'gemini_save'):
                     return dict(job)            # the same button on the other screen, or a double click
             job = {'job': uuid.uuid4().hex, 'action': action, 'service_id': service_id, 'state': RUNNING, 'message': ''}
             self._jobs = self._jobs[-KEEP_JOBS:] + [job]

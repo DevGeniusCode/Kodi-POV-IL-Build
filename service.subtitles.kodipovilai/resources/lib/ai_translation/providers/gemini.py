@@ -333,7 +333,7 @@ def _classify_429(r):
     return RateLimited('Per-minute rate limit (HTTP 429)', retry_after=retry_after)
 
 
-def test_key(api_key, model='gemini-3.5-flash-lite'):
+def test_key(api_key, model='gemini-3.5-flash-lite', timeout=REQUEST_TIMEOUT):
     """Cheap sanity check: list the user's available models and
     confirm the chosen one is in the set. Returns the model id we
     matched (so the caller can show "Connected: <model>")."""
@@ -349,7 +349,7 @@ def test_key(api_key, model='gemini-3.5-flash-lite'):
     url = '{0}/models'.format(API_BASE)
     try:
         r = requests.get(url, headers={'x-goog-api-key': api_key},
-                         timeout=REQUEST_TIMEOUT)
+                         timeout=timeout)
     except requests.RequestException as e:
         raise GeminiError('Network error: {0}'.format(e))
 

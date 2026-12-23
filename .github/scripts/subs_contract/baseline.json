@@ -104,9 +104,12 @@
   "he_avail",
   "choose_subs",
   "connect_gemini",
+  "import_gemini_key",
+  "clear_gemini_key",
   "subs.player_filename",
   "MoranSubsChooserOpen",
   "kodipovilai.gemini.configured",
+  "kodipovilai.gemini.handoff_result",
   "use_builtin_engine"
  ],
  "wizard_read_settings": [

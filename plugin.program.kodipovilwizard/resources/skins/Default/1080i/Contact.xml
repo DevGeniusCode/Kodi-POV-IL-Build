@@ -61,7 +61,7 @@
                 <left>880</left>
                 <top>105</top>
                 <width>15</width>
-                <height>500</height>
+                <height>400</height>
                 <subtype>text</subtype>
                 <visible>true</visible>
                 <texturesliderbackground>Button/scrollbar-V-background.png</texturesliderbackground>

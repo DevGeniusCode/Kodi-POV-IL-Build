@@ -368,6 +368,12 @@ if '--static' not in sys.argv:
     check('unit_chooser_threads: ListItems and control calls only on the window thread, Back / Esc / abort end the loop (%d checks)'
           % sum(1 for l in p.stdout.splitlines() if l.startswith(('ok ', 'FAIL'))), p.returncode == 0 and not bad,
           bad[:3] or (p.stderr or '')[-300:])
+    # the Gemini key handoff actions (no secret in a command, the file always deleted, no dialog) and the RGB pairing QR
+    p = subprocess.run([sys.executable, '-I', '-B', '-W', 'ignore', os.path.join(FIX, 'unit_gemini_handoff.py')],
+                       capture_output=True, text=True, encoding='utf-8', errors='replace')
+    ran = re.search(r'Ran (\d+) tests?', p.stderr or '')
+    check('unit_gemini_handoff: the key handoff actions and the pairing QR (%s tests)' % (ran.group(1) if ran else 0),
+          p.returncode == 0 and bool(ran), (p.stderr or '')[-600:])
 
 print('\n%d checks passed, %d failed' % (len(PASSES), len(FAILS)))
 sys.exit(1 if FAILS else 0)

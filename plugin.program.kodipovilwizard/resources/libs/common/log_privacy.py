@@ -74,11 +74,13 @@ _RULES = tuple((re.compile(pattern, flags), new) for pattern, flags, new in (
     (r'(["\'](?:%s)["\']\s*:\s*[bu]?["\'])[^"\']+' % _FIELDS, re.I, r'\1' + HIDDEN),
     (r'(["\']key["\']\s*:\s*[bu]?["\'])[^"\'\s]{20,}', re.I, r'\1' + HIDDEN),
     (r'(\b(?:set-)?cookie:[ \t]*)[^\r\n"\']+', re.I, r'\1' + HIDDEN),
-    (r'(\b(?:access_token|refresh_token|api_key|apikey|client_secret|password)[ \t]*[=:][ \t]*)[^\s&,;"\'<>|)\]}]+', re.I,
+    (r'(\b(?:access_token|refresh_token|api_key|apikey|x-goog-api-key|client_secret|password)[ \t]*[=:][ \t]*)[^\s&,;"\'<>|)\]}]+', re.I,
      r'\1' + HIDDEN),
     (r'(\bbearer(?:%20|\+|[ \t]+))[\w.~+/=-]{8,}', re.I, r'\1' + HIDDEN),
-    # keys known by their shape: a Google key, a JSON web token
-    (r'\bAIza[\w-]{30,}|\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*', 0, HIDDEN),
+    # keys known by their shape: a Google key (both formats of AI Studio), a JSON web token
+    (r'\bAIza[\w-]{20,}|\bAQ\.[\w-]{20,}|\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*', 0, HIDDEN),
+    # the token in the name of a Gemini key handoff file
+    (r'(gemini_handoff_)[0-9a-f]{8,}', re.I, r'\1' + HIDDEN),
     # (Kodi writes CAddonSettings[0@plugin.video.pov]: the number and the id of an add-on, which stay)
     (r'(?<![\w.+-])(?<!CAddonSettings\[)[\w.+-]+(?:@|%40)[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b', re.I, 'EMAIL'),
     # IPv4, but not this device's loopback, "any", or a four-part version number

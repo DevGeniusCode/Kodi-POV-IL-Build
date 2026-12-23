@@ -37,7 +37,8 @@ files. The repo is in **lightweight manual maintenance**: small, targeted change
   mechanism (the pool: `fetching/pool_*`, `ai_translation/reuse/pool_*`, `report_sync`, the `pool_*` settings and buttons).
 - The subtitle add-on's **public surface**: Kodi hooks (`xbmc.subtitle.module` = `default.py`, `xbmc.service` = `service.py`,
   `subtitles.tv` / `subtitles.movie` in `guisettings.xml` = the add-on id); `RunScript(service.subtitles.kodipovilai,action=...)` for
-  `choose_subs` (skins), `connect_gemini` (frozen `patches/pov_myservices.py`), `search`, `manualsearch`, `download`, `translate_file`,
+  `choose_subs` (skins), `connect_gemini` (frozen `patches/pov_myservices.py`), `import_gemini_key` / `clear_gemini_key`
+  (contract in `ui/settings_actions/gemini_handoff.py`; `accounts_auth/gemini_bridge.py` is the caller), `search`, `manualsearch`, `download`, `translate_file`,
   `bg_translate_picker`, `he_avail`, `cancel_translation`, `unsync` and the Gemini / pool / cache / engine-test buttons of `settings.xml`;
   `Addon.OpenSettings(service.subtitles.kodipovilai)` (AF3 tools, profiles, Onyx); the window properties `subs.player_filename` and
   `MoranSubsChooserOpen`; the chooser XML name `script.moransubs.chooser.xml`.
@@ -121,7 +122,7 @@ Subtitle add-on `resources/lib/`: `core/`, `fetching/`, `scoring_matching/`, `sy
   `hub_window.open_account_hub` touches the window; server, login and write threads queue data. No token or password in an HTTP answer or a
   log line. `services.py` is the only list of setting ids; every write goes through `addon_settings_safe`. Real-Debrid is authorized per
   add-on and per profile (rotating tokens), never copied by itself. Gemini's state comes only from the property `kodipovilai.gemini.configured`;
-  its pairing starts after the Hub closed. POV's own accounts screen stays reachable with `pov_native=1` (without it: a loop back to the Hub).
+  its key is set and removed only through `gemini_bridge` (never in a `RunScript` argument); its pairing starts after the Hub closed. POV's own accounts screen stays reachable with `pov_native=1` (without it: a loop back to the Hub).
 - **Account routes ask for the parent's code:** `Router.dispatch` answers `account_hub`, `accounts_sync` and the pinned old names (`acctmgr`,
   `run_acctmgr`, `install` + `install_acctmgr`) before the child gate, always behind `hooks.deny_accounts()`; a code that cannot be checked refuses.
 - **Patch registry:** `patch_engine.py` is additive: only `prepend_before` / `append_after`, each block fenced by markers and removable byte

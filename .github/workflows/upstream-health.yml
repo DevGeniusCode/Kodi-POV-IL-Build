@@ -27,6 +27,7 @@ on:
       - "plugin.program.kodipovilwizard/resources/libs/profiles/**"
       - "plugin.program.kodipovilwizard/resources/skins/Default/1080i/AccountHub.xml"
       - "service.subtitles.kodipovilai/resources/lib/core/gemini_state.py"
+      - "service.subtitles.kodipovilai/resources/lib/ui/settings_actions/gemini_handoff.py"
       - ".github/workflows/upstream-health.yml"
 
 permissions:

@@ -180,16 +180,17 @@ def _L(strid):
 
 
 def _png_from_matrix(matrix, border=2, target=380):
-    """A grey-scale PNG of a QR module matrix, stdlib only (zlib + struct): no PIL needed. One module is a whole
+    """An 8-bit RGB PNG (not grey-scale: not every Android TV build of Kodi shows one) of a QR module matrix, stdlib only
+    (zlib + struct): no PIL needed. One module is a whole
     number of pixels (as many as fit `target` px with the `border` quiet-zone modules); the image is built from byte
     strings row by row, not pixel by pixel, so it takes a few milliseconds even on a Shield."""
     import struct
     import zlib
     n = len(matrix) + 2 * border
     scale = max(3, target // n)
-    white, black = b'\xff' * scale, b'\x00' * scale
+    white, black = b'\xff' * (3 * scale), b'\x00' * (3 * scale)
     side = [white] * border
-    blank = b'\x00' + b'\xff' * (n * scale)         # filter byte 0 + one all-white pixel row
+    blank = b'\x00' + white * n                     # filter byte 0 + one all-white pixel row
     rows = [blank] * (border * scale)
     for mrow in matrix:
         line = b'\x00' + b''.join(side + [black if c else white for c in mrow] + side)
@@ -202,7 +203,7 @@ def _png_from_matrix(matrix, border=2, target=380):
         return struct.pack('>I', len(data)) + body + struct.pack('>I', zlib.crc32(body) & 0xFFFFFFFF)
 
     return (b'\x89PNG\r\n\x1a\n'
-            + chunk(b'IHDR', struct.pack('>IIBBBBB', side_px, side_px, 8, 0, 0, 0, 0))
+            + chunk(b'IHDR', struct.pack('>IIBBBBB', side_px, side_px, 8, 2, 0, 0, 0))
             + chunk(b'IDAT', zlib.compress(b''.join(rows), 6))
             + chunk(b'IEND', b''))
 
@@ -225,6 +226,21 @@ def _remove_qr_files(path=None):
         pass
 
 
+def _write_file(path, data):
+    """Through Kodi's file layer, so its directory cache knows the new file at once; plain open() without it."""
+    opener = getattr(xbmcvfs, 'File', None)
+    if opener is None:
+        with open(path, 'wb') as f:
+            f.write(data)
+        return
+    f = opener(path, 'wb')
+    try:
+        if not f.write(bytearray(data)):
+            raise OSError('not written')
+    finally:
+        f.close()
+
+
 def _make_qr_png(data):
     """Render `data` as a QR code in special://temp and return the PNG path, rendered locally by script.module.qrcode
     (the matrix) + _png_from_matrix. '' when that module is not there or anything fails: the dialog then shows the
@@ -245,8 +261,9 @@ def _make_qr_png(data):
         # A new name every session: Kodi's texture cache keys on the path, a reused name could show an old code.
         path = os.path.join(xbmcvfs.translatePath('special://temp/'),
                             '{0}{1}.png'.format(_QR_FILE_PREFIX, int(time.time() * 1000)))
-        with open(path, 'wb') as f:
-            f.write(png)
+        _write_file(path, png)
+        from resources.lib.core import kodi        # the file name and size only: the encoded address holds the pairing secret
+        kodi.log('pair QR written: {0} ({1} bytes)'.format(os.path.basename(path), len(png)))
         return path
     except Exception:
         return ''

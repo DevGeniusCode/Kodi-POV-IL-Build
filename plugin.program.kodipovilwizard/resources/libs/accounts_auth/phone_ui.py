@@ -103,6 +103,7 @@ input { width:100%; margin-top:6px; padding:13px; border-radius:12px; border:1px
     </div>
   </section>
   <div id="groups"><p class="muted">טוען...</p></div>
+  <div id="ai"></div>
   <div id="umbrella" class="actions" hidden><button type="button" id="sync-umbrella">סנכרן עכשיו ל-<bdi dir="ltr">Umbrella</bdi></button></div>
 </main>
 <div id="shade" hidden><div id="sheet" role="dialog" aria-modal="true" tabindex="-1"></div></div>
@@ -116,6 +117,14 @@ input { width:100%; margin-top:6px; padding:13px; border-radius:12px; border:1px
     <div class="actions"><button type="submit" class="main">שמור</button><button type="button" data-close>ביטול</button></div>
   </form>
 </template>
+<template id="gemini-form">
+  <form autocomplete="off">
+    <label>מפתח <bdi dir="ltr">Gemini API</bdi><input name="key" type="password" maxlength="512" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
+    <p class="muted">יוצרים מפתח בחינם ב-<bdi dir="ltr">aistudio.google.com/apikey</bdi>.</p>
+    <p class="muted">המפתח עובר ל-<bdi dir="ltr">Kodi</bdi> ברשת ה-<bdi dir="ltr">Wi-Fi</bdi> הביתית בחיבור <bdi dir="ltr">HTTP</bdi> רגיל, ללא הצפנה.</p>
+    <div class="actions"><button type="submit" class="main">שמור</button></div>
+  </form>
+</template>
 <script nonce="__NONCE__">
 "use strict";
 var BASE = location.pathname.replace(/\/*$/, '/') + 'api/';
@@ -123,6 +132,7 @@ var POLL_MS = 1500;
 var GROUPS = [['debrid', ['שירותי ', {ltr: 'Debrid'}]], ['lists', ['מעקב ורשימות (', {ltr: 'Tracking'}, ')']], ['ai', ['בינה מלאכותית (', {ltr: 'AI'}, ')']]];
 var LIVE = {starting: 1, waiting: 1, saving: 1};
 var data = null, drawn = '', sheet = null, receivedAt = 0, misses = 0, myJobs = {}, toastTimer = 0, returnTo = null;
+var aiDrawn = '', geminiForm = null, geminiSaved = '', replacing = false;
 
 function $(id) { return document.getElementById(id); }
 
@@ -172,7 +182,6 @@ function act(name, body) {
     return new Promise(function (next) { setTimeout(next, 700); }).then(function () { return call(name, body); });
   }).then(function (json) {
     if (json.job) { myJobs[json.job] = true; }
-    if (json.status === 'tv_only') { toast(json.message); }
     poll();
     return json;
   }, function (error) { toast(error instanceof TypeError ? 'אין תשובה מ-Kodi' : error.message, 'bad'); throw error; });
@@ -204,6 +213,7 @@ function isConnected(s) { return s.state === 'connected' || s.state === 'connect
 function busy(action, id) { return data.jobs.some(function (j) { return j.state === 'running' && j.action === action && (!id || j.service_id === id); }); }
 
 function draw() {
+  drawAi();
   /* The countdown changes on every poll and is drawn by tick(): leave it out, or the cards would be rebuilt under the finger */
   var key = JSON.stringify(data, function (name, value) { return name === 'expires_in' ? undefined : value; });
   if (key === drawn) { return; }
@@ -219,7 +229,7 @@ function draw() {
   var box = $('groups');
   box.textContent = '';
   GROUPS.forEach(function (group) {
-    var rows = data.services.filter(function (s) { return s.group === group[0]; });
+    var rows = data.services.filter(function (s) { return s.group === group[0] && s.auth !== 'external'; });
     if (!rows.length) { return; }
     box.appendChild(el('h2', '', group[1]));
     rows.forEach(function (s) { box.appendChild(card(s)); });
@@ -240,10 +250,6 @@ function card(s) {
     node.appendChild(el('p', 'muted', [{ltr: 'POV'}, ' ו-', {ltr: 'Umbrella'}, ' מתחברים לאותו חשבון ', {ltr: 'Real-Debrid'},
       ', כל אחד באישור נפרד. כך הם לא מנתקים זה את זה.']));
   }
-  if (s.auth === 'external') {
-    node.appendChild(el('p', 'muted', ['לחיבור או החלפת מפתח ', {ltr: 'Gemini'}, ' — המשך מהמסך בטלוויזיה']));
-    return node;
-  }
   if (s.state === 'unavailable') { return node; }
   var row = el('div', 'actions');
   if (live) {
@@ -258,6 +264,63 @@ function card(s) {
     row.appendChild(off);
   }
   return add(node, row);
+}
+
+/* ---- Gemini: its own box, rebuilt only when Gemini changes, so a key being typed is never wiped by another card ---- */
+function drawAi() {
+  var s = service('gemini');
+  var job = data.jobs.filter(function (j) { return j.service_id === 'gemini'; }).pop() || null;
+  if (job && job.action === 'gemini_save' && job.state === 'done' && job.job !== geminiSaved) {
+    geminiSaved = job.job; replacing = false;
+    if (geminiForm) { geminiForm.reset(); }
+  }
+  var key = JSON.stringify([s, job, replacing]);
+  if (key === aiDrawn) { return; }
+  aiDrawn = key;
+  var box = $('ai');
+  box.textContent = '';
+  if (s) { add(box, el('h2', '', GROUPS[2][1]), geminiCard(s, job)); }
+}
+function geminiCard(s, job) {
+  var on = isConnected(s), node = el('section', 'card'), working = !!job && job.state === 'running';
+  var badge = on ? el('span', 'badge on', 'מחובר ✓') : el('span', 'badge', s.state_label);
+  add(node, add(el('div', 'top'), el('h3', '', {ltr: s.name}), badge));
+  node.appendChild(el('p', 'muted', mixed(s.description)));
+  if (s.state === 'unavailable') { return node; }
+  if (working) {
+    add(node, add(el('div', 'wait'), el('span', 'spin'), el('span', '', job.action === 'gemini_save' ? 'מאמת ושומר מפתח...' : 'מנתק...')));
+  } else if (job && job.message) {
+    node.appendChild(el('p', job.state === 'done' ? 'good' : 'bad', mixed(job.message)));
+  }
+  if (on) {
+    var swap = button(replacing ? 'ביטול' : 'החלף מפתח', '', function () { replacing = !replacing; drawAi(); });
+    var off = button('נתק', 'danger', function () { confirmDisconnect(s); });
+    swap.disabled = off.disabled = working;
+    add(node, add(el('div', 'actions'), swap, off));
+  }
+  if (!on || replacing) {
+    geminiForm = geminiForm || buildGeminiForm();
+    geminiForm.querySelector('[type=submit]').disabled = working;
+    node.appendChild(geminiForm);
+  }
+  return node;
+}
+function buildGeminiForm() {
+  var form = $('gemini-form').content.cloneNode(true).querySelector('form'), input = form.elements.key;
+  input.addEventListener('paste', function (event) {
+    var text = event.clipboardData && event.clipboardData.getData('text/plain');
+    if (!text) { return; }
+    event.preventDefault();
+    input.setRangeText(cleanKey(text), input.selectionStart, input.selectionEnd, 'end');
+  });
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    var value = cleanKey(input.value), send = form.querySelector('[type=submit]');
+    if (!value) { toast('צריך להדביק מפתח Gemini', 'bad'); return; }
+    send.disabled = true;
+    act('gemini', {action: 'save', api_key: value}).catch(function () { send.disabled = false; });
+  });
+  return form;
 }
 
 /* ---- the sheet (login, form, question) ---- */
@@ -282,13 +345,16 @@ function confirmDisconnect(s) {
   if (data.umbrella_installed && (s.kind === 'static' || s.kind === 'mirrored')) {
     lines.push(['החשבון המסונכרן ינותק גם מ-', {ltr: 'POV'}, ' וגם מ-', {ltr: 'Umbrella'}, '.']);
   }
-  ask(['לנתק את ', {ltr: s.name}, '?'], lines, 'נתק', 'danger', function () { act('disconnect', {service_id: s.id}).catch(quiet); });
+  if (s.id === 'gemini') { lines.push('המפתח יימחק מתוסף הכתוביות.'); }
+  ask(['לנתק את ', {ltr: s.name}, '?'], lines, 'נתק', 'danger', function () {
+    if (s.id === 'gemini') { act('gemini', {action: 'clear'}).catch(quiet); return; }
+    act('disconnect', {service_id: s.id}).catch(quiet);
+  });
 }
 
 function startLogin(id) {
   openLogin(id, '');
   act('start', {service_id: id}).then(function (json) {
-    if (json.status === 'tv_only') { closeSheet(); return; }
     if (sheet && sheet.kind === 'login' && sheet.service === id) { sheet.session = json.session.session; drawSheet(json.session); }
   }, function () { if (sheet && sheet.kind === 'login' && sheet.service === id) { closeSheet(); } });
 }
@@ -378,6 +444,7 @@ function clean(text) {
   return text.replace(/[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '').replace(/[\u2018\u2019\u201a]/g, "'")
              .replace(/[\u201c\u201d\u201e]/g, '"').replace(/\u00a0/g, ' ').trim();
 }
+function cleanKey(text) { return clean(text).replace(/["'\s]/g, ''); }
 function openEasynews() {
   openSheet({kind: 'form'});
   $('sheet').appendChild($('easynews-form').content.cloneNode(true));
