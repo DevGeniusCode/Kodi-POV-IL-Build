@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Offline tests of the Account Hub backend and the fixes around it. Stdlib only, no Kodi, no network.
+"""Offline tests of the Account Hub (backend, phone server and page, TV window logic) and the fixes around it. Stdlib only, no Kodi
+and no network (the phone server is asked in memory; one test connects to it over the loopback interface).
 
     python .github/scripts/accounts_tests/test_accounts.py
 
 Kodi is replaced by small stubs: an add-on's settings are one dict per add-on, saved to a real settings.xml in a temp folder the way
 Kodi does it (the whole file on every write). HTTP is a scripted list of answers. All credentials below are invented.
 """
+import hashlib
+import http.client
+import io
 import json
 import logging
 import os
@@ -33,8 +37,12 @@ LOG, BUILTINS, WINDOW, STORE, WRITES = [], [], {}, {}, []
 HOOKS = {}      # 'set' -> called after every setSetting; 'wait' -> called by Monitor.waitForAbort
 
 
+FOLDERS = {'special://home/': HOME, 'special://profile/': PROFILE, 'special://masterprofile/': PROFILE,
+           'special://temp/': os.path.join(HOME, 'temp'), 'special://xbmc/': os.path.join(HOME, 'xbmc')}
+
+
 def stored_path(addon_id):
-    return os.path.join(PROFILE, 'addon_data', addon_id, 'settings.xml')
+    return os.path.join(FOLDERS['special://profile/'], 'addon_data', addon_id, 'settings.xml')
 
 
 def flush(addon_id):
@@ -100,8 +108,7 @@ class Monitor:
 
 
 def translate(path):
-    for prefix, real in (('special://home/', HOME), ('special://profile/', PROFILE), ('special://temp/', os.path.join(HOME, 'temp')),
-                         ('special://xbmc/', os.path.join(HOME, 'xbmc'))):
+    for prefix, real in FOLDERS.items():
         if path.startswith(prefix):
             return os.path.join(real, *path[len(prefix):].split('/'))
     return path
@@ -114,9 +121,10 @@ def module(name, **attrs):
 
 module('xbmc', log=lambda msg, level=0: LOG.append(str(msg)), LOGDEBUG=0, LOGINFO=1, LOGWARNING=2, LOGERROR=3, Monitor=Monitor,
        executebuiltin=lambda command, *a: BUILTINS.append(command), getCondVisibility=lambda c: 'plugin.' in c, sleep=lambda ms: None,
-       getSkinDir=lambda: '')
+       getSkinDir=lambda: '', getInfoLabel=lambda label: '', getIPAddress=lambda: '192.168.1.20')
 module('xbmcaddon', Addon=Addon)
-module('xbmcgui', Window=Window, Dialog=mock.MagicMock())
+module('xbmcgui', Window=Window, Dialog=mock.MagicMock(), WindowXMLDialog=type('WindowXMLDialog', (Window,), {}), ListItem=lambda label='': mock.MagicMock(),
+       INPUT_ALPHANUM=0, ALPHANUM_HIDE_INPUT=2, getCurrentWindowDialogId=lambda: 13000)
 module('xbmcvfs', translatePath=translate)
 module('xbmcplugin')
 
@@ -126,11 +134,17 @@ kodi_utils.log = lambda msg, level='INFO', *a, **k: LOG.append(str(msg))
 kodi_utils.get_setting = lambda key, default='': get(WIZARD, key) or default
 kodi_utils.set_setting = lambda key, value: Addon(WIZARD).setSetting(key, value)
 
-from resources.libs.accounts_auth import auth_flows, mirror_state, qr_helper, services, static_mirror  # noqa: E402
+# config.py and logging.py want a whole Kodi; the Hub takes a path, a title and two functions from them
+NOTICES = []
+module('resources.libs.common.config', CONFIG=types.SimpleNamespace(ADDON_PATH='', ADDONTITLE='Kodi POV IL Wizard'))
+module('resources.libs.common.logging', log=lambda msg, level=0: LOG.append(str(msg)), log_notify=lambda title, msg, **k: NOTICES.append(msg))
+
+from resources.libs.accounts_auth import (auth_flows, hub, hub_actions, hub_window, mirror_state, phone_server, phone_ui,  # noqa: E402
+                                          qr_helper, services, static_mirror)
 from resources.libs.common import log_privacy  # noqa: E402
 from resources.libs.host_repairs import (addon_settings_safe, mdblist_umbrella_mirror, trakt_umbrella_mirror,  # noqa: E402
                                          umbrella_watch_source)
-from resources.libs.profiles import profile_connections  # noqa: E402
+from resources.libs.profiles import hooks, profile_connections  # noqa: E402
 
 SECRET = 'S3cr3t-Va1ue.of_a~login'
 
@@ -151,11 +165,13 @@ def install(addon_id, present=True):
 class Case(unittest.TestCase):
     def setUp(self):
         shutil.rmtree(PROFILE, ignore_errors=True)
+        FOLDERS['special://profile/'] = PROFILE
         os.makedirs(os.path.join(HOME, 'temp'), exist_ok=True)
-        for box in (LOG, BUILTINS, WINDOW, STORE, WRITES, HOOKS):
+        for box in (LOG, BUILTINS, WINDOW, STORE, WRITES, HOOKS, NOTICES):
             box.clear()
         install(POV)
         install(UMBRELLA)
+        install('service.subtitles.kodipovilai', False)
 
     def assertNoLeak(self, *values):
         text = '\n'.join(LOG)
@@ -957,6 +973,780 @@ class Profiles(Case):
         with open(os.path.join(REPO, WIZARD, 'resources', 'libs', 'profiles', 'parental_profiles.py'), encoding='utf-8') as handle:
             groups = re.search(r'copy_selected\(master, target, \[(.*?)\]\)', handle.read()).group(1)
         self.assertTrue(set(re.findall(r"'(\w+)'", groups)) <= set(services.STATIC_IDS))
+
+
+# ------------------------------------------------------------------------------------------------ 8. the master's logins
+def values_for(addon_id, mark):
+    """A value for every credential of the registry: '<mark>-<setting id>'."""
+    return {i: '%s-%s' % (mark, i) for i in services.credential_ids(addon_id)}
+
+
+class SecondaryProfile(Case):
+    """The active profile is profiles/kid; the master's files lie in PROFILE."""
+
+    def setUp(self):
+        super().setUp()
+        self.kid = os.path.join(PROFILE, 'profiles', 'kid')
+        os.makedirs(self.kid)
+        self.master(POV, dict(values_for(POV, 'master'), **{'provider.easynews': 'true', 'tb.enabled': 'false'}))
+        self.master(UMBRELLA, dict(values_for(UMBRELLA, 'master'), **{'easynews.enable': 'true'}))
+        self.profiles_xml()
+        FOLDERS['special://profile/'] = self.kid
+        self.addCleanup(FOLDERS.update, {'special://profile/': PROFILE})
+
+    def profiles_xml(self, mode='1', digest=None, directory='profiles/kid/'):
+        digest = hashlib.md5(b'2468').hexdigest().upper() if digest is None else digest
+        with open(os.path.join(PROFILE, 'profiles.xml'), 'w', encoding='utf-8') as handle:
+            handle.write('<profiles><profile><id>0</id><name>Master</name><directory/><lockmode>%s</lockmode><lockcode>%s</lockcode></profile>'
+                         '<profile><id>1</id><name>Kid</name><directory>%s</directory></profile></profiles>' % (mode, digest, directory))
+
+    @staticmethod
+    def master(addon_id, values):
+        path = os.path.join(PROFILE, 'addon_data', addon_id, 'settings.xml')
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        root = ET.Element('settings', {'version': '2'})
+        for key, value in values.items():
+            ET.SubElement(root, 'setting', {'id': key}).text = value
+        ET.ElementTree(root).write(path)
+
+
+class MasterSync(SecondaryProfile):
+    def written(self, addon_id):
+        return {key for key, value in STORE.get(addon_id, {}).items() if value}
+
+    def test_the_flags_hold_no_value(self):
+        flags = profile_connections.master_has_syncable_debrid()
+        self.assertEqual(flags, {'is_secondary_profile': True, 'has_static': True, 'has_rd_pov': True, 'has_rd_umbrella': True,
+                                 'replaces_static': False})
+        put(POV, tb__token='my-own')
+        self.assertTrue(profile_connections.master_has_syncable_debrid()['replaces_static'])
+
+    def test_static_services_only(self):
+        with open(os.path.join(PROFILE, 'addon_data', POV, 'settings.xml'), 'rb') as handle:
+            before = handle.read()
+        WINDOW['pov_settings'] = 'cached'
+        out = profile_connections.sync_static_debrid_from_master()
+        self.assertEqual((sorted(out['copied']), out['failed']), (sorted(services.STATIC_IDS), []))
+        self.assertEqual(self.written(POV), {'tb.token', 'tb.account_id', 'ad.token', 'ad.account_id', 'pm.token', 'pm.account_id', 'oc.token',
+                                             'oc.account_id', 'easynews_user', 'easynews_password', 'provider.easynews'})
+        self.assertFalse([k for k in self.written(UMBRELLA) if re.match('realdebrid|trakt|mdblist|tmdb', k)])
+        self.assertEqual(get(POV, 'tb.token'), 'master-tb.token')
+        self.assertNotIn('pov_settings', WINDOW)
+        self.assertEqual(WINDOW[services.UMBRELLA_GUARD_PROPERTY], 'true')
+        with open(os.path.join(PROFILE, 'addon_data', POV, 'settings.xml'), 'rb') as handle:
+            self.assertEqual(handle.read(), before)
+        self.assertNoLeak('master-')
+
+    def test_real_debrid_is_a_separate_step(self):
+        out = profile_connections.copy_realdebrid_from_master()
+        self.assertEqual(out, {'copied': ['realdebrid', 'realdebrid_umbrella'], 'failed': []})
+        self.assertEqual(self.written(POV), set(services.BY_ID['realdebrid'][POV]['credentials']))
+        self.assertEqual(self.written(UMBRELLA), set(services.BY_ID['realdebrid_umbrella'][UMBRELLA]['credentials']))
+        self.assertEqual([k for a, k in WRITES if a == POV][-1], 'rd.token')       # the token last: never a token without its refresh
+        self.assertNoLeak('master-')
+
+    def test_an_own_real_debrid_login_stays(self):
+        put(POV, rd__token='mine', rd__refresh='mine-too')
+        self.assertEqual(profile_connections.copy_realdebrid_from_master()['copied'], ['realdebrid_umbrella'])
+        self.assertEqual((get(POV, 'rd.token'), get(POV, 'rd.refresh')), ('mine', 'mine-too'))
+
+    def test_half_a_real_debrid_login_is_not_offered(self):
+        self.master(POV, {'rd.token': 'x', 'rd.account_id': 'dana'})
+        self.assertFalse(profile_connections.master_has_syncable_debrid()['has_rd_pov'])
+        self.assertEqual(profile_connections.copy_realdebrid_from_master()['copied'], ['realdebrid_umbrella'])
+
+    def test_without_umbrella(self):
+        install(UMBRELLA, False)
+        profile_connections.sync_static_debrid_from_master()
+        self.assertFalse([1 for addon_id, _key in WRITES if addon_id == UMBRELLA])
+        self.assertFalse(profile_connections.master_has_syncable_debrid()['has_rd_umbrella'])
+
+    def test_the_master_and_an_unlisted_profile_take_nothing(self):
+        FOLDERS['special://profile/'] = PROFILE
+        self.assertFalse(any(profile_connections.master_has_syncable_debrid().values()))
+        self.assertEqual(profile_connections.sync_static_debrid_from_master(), {'copied': [], 'failed': []})
+        FOLDERS['special://profile/'] = self.kid
+        self.profiles_xml(directory='profiles/someone-else/')
+        self.assertFalse(any(profile_connections.master_has_syncable_debrid().values()))
+        self.assertEqual(profile_connections.copy_realdebrid_from_master(), {'copied': [], 'failed': []})
+        self.assertEqual(WRITES, [])
+
+    def test_a_failed_write_is_reported(self):
+        with mock.patch.object(Addon, 'setSetting', lambda self, k, v: None):
+            out = profile_connections.sync_static_debrid_from_master()
+        self.assertEqual((out['copied'], sorted(out['failed'])), ([], sorted(services.STATIC_IDS)))
+
+    def test_the_action_copies_real_debrid_only_when_asked(self):
+        for include, expected in ((False, False), ('true', False), (1, False), (True, True)):
+            STORE.clear()
+            shutil.rmtree(os.path.join(self.kid, 'addon_data'), ignore_errors=True)
+            finish(actions := hub_actions.Actions(engine=auth_flows.Engine()), actions.sync_master(include_rd=include))
+            self.assertEqual(bool(get(POV, 'rd.token')), expected, include)
+            self.assertEqual(get(POV, 'tb.token'), 'master-tb.token')
+            self.assertFalse([k for k in self.written(POV) | self.written(UMBRELLA) if re.search('trakt|mdblist|tmdb', k)])
+
+
+# ------------------------------------------------------------------------------------------------ 9. the parent's code
+class ParentCode(SecondaryProfile):
+    def setUp(self):
+        super().setUp()
+        self.dialog = mock.MagicMock()
+        patcher = mock.patch.object(sys.modules['xbmcgui'], 'Dialog', lambda: self.dialog)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def ask(self, policy, typed='', text=''):
+        self.dialog.reset_mock()
+        self.dialog.numeric.return_value, self.dialog.input.return_value = typed, text
+        from resources.libs.profiles import profile_age_guard
+        with mock.patch.object(profile_age_guard, 'active_policy', lambda: policy):
+            return hooks.deny_accounts()
+
+    def test_no_question_outside_a_child_profile(self):
+        self.assertFalse(self.ask(None))
+        self.assertEqual(self.dialog.mock_calls, [])
+
+    def test_the_right_code_opens(self):
+        for policy in ({'age': 7}, {'blocked': True}):
+            self.assertFalse(self.ask(policy, typed='2468'))
+            self.dialog.ok.assert_not_called()
+        self.assertTrue(self.dialog.numeric.call_args[0][3])           # typed digits are hidden
+        self.assertNoLeak('2468', hashlib.md5(b'2468').hexdigest())
+
+    def test_a_wrong_or_missing_code_is_refused(self):
+        for typed in ('1111', '', hashlib.md5(b'2468').hexdigest(), '2468 '):
+            self.assertTrue(self.ask({'age': 7}, typed=typed), typed)
+            self.dialog.ok.assert_called_once()
+
+    def test_a_text_code(self):
+        self.profiles_xml(mode='3', digest=hashlib.md5('סוד'.encode('utf-8')).hexdigest())
+        self.assertFalse(self.ask({'age': 7}, text='סוד'))
+        self.assertTrue(self.ask({'age': 7}, text='לא'))
+        self.dialog.numeric.assert_not_called()
+
+    def test_a_code_that_cannot_be_checked_keeps_it_shut(self):
+        for mode, digest in (('0', '-'), ('1', '-'), ('1', ''), ('2', hashlib.md5(b'2468').hexdigest()), ('1', 'not-a-digest')):
+            self.profiles_xml(mode=mode, digest=digest)
+            self.assertTrue(self.ask({'age': 7}, typed='2468', text='2468'), (mode, digest))
+            self.dialog.numeric.assert_not_called()
+        os.remove(os.path.join(PROFILE, 'profiles.xml'))
+        self.assertTrue(self.ask({'age': 7}, typed='2468'))
+
+    def test_the_routes(self):
+        for mode, action in (('account_hub', None), ('acctmgr', None), ('run_acctmgr', None), ('accounts_sync', None), ('install', 'install_acctmgr')):
+            self.assertTrue(hooks.is_account_route(mode, action))
+        for mode, action in (('install', 'build'), ('install', None), ('maint', None), (None, None), (None, 'install_acctmgr')):
+            self.assertFalse(hooks.is_account_route(mode, action))
+
+    def test_the_router_asks_before_it_opens(self):
+        with open(os.path.join(REPO, WIZARD, 'resources', 'libs', 'common', 'router.py'), encoding='utf-8') as handle:
+            source = handle.read()
+        gate, use, general = (source.index(s) for s in ('if profile_hooks.deny_accounts():', 'accounts_auth import hub', 'deny_in_child_profile(mode, handle)'))
+        self.assertTrue(gate < use < general)
+        self.assertEqual(source.count('accounts_auth'), 2)             # that import and the comment above it: no other way in
+
+
+# ------------------------------------------------------------------------------------------------ 10. hub_actions
+def finish(actions, job=None):
+    """Wait for the writes; the finished job."""
+    deadline = time.monotonic() + 10
+    while actions.busy() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return next((j for j in actions.jobs() if job and j['job'] == job['job']), None)
+
+
+class FakeEngine:
+    """auth_flows.Engine without a network: a login waits until the test decides."""
+
+    def __init__(self):
+        self.views = []
+
+    def start(self, service_id):
+        view = dict(auth_flows.Session(service_id).public(), state='waiting', user_code='WXYZ', verification_url='https://example/device',
+                    verification_url_complete='https://example/device?c=WXYZ', expires_in=600)
+        self.views.append(view)
+        return dict(view)
+
+    def sessions(self):
+        return [dict(view) for view in self.views]
+
+    def set(self, session, **values):
+        next(v for v in self.views if v['session'] == session).update(values)
+
+    def cancel(self, session):
+        self.set(session, state='cancelled')
+
+    def cancel_all(self):
+        for view in self.views:
+            if view['state'] in hub_actions.LIVE:
+                view['state'] = 'cancelled'
+
+
+class HubActions(Case):
+    def setUp(self):
+        super().setUp()
+        self.engine = FakeEngine()
+        self.actions = hub_actions.Actions(engine=self.engine)
+
+    def test_one_login_for_both_screens(self):
+        first = self.actions.start('torbox', phone=True)
+        self.assertEqual(self.actions.start('torbox')['session'], first['session'])
+        self.assertTrue(self.actions.from_phone(first['session']))
+        self.actions.cancel(first['session'])
+        self.assertNotEqual(self.actions.start('torbox')['session'], first['session'])
+        self.assertFalse(self.actions.cancel('nonsense'))
+
+    def test_logins_of_an_earlier_window_are_not_shown(self):
+        self.actions.start('torbox')
+        self.assertEqual(hub_actions.Actions(engine=self.engine).sessions(), [])
+
+    def test_writes_never_overlap_and_a_double_click_is_one(self):
+        running, most = [], []
+
+        def slow(service_id):
+            running.append(service_id)
+            most.append(len(running))
+            time.sleep(0.05)
+            running.remove(service_id)
+            return {'state': services.DISCONNECTED, 'revoked': None, 'error_text': ''}
+        with mock.patch.object(auth_flows, 'disconnect_service', slow):
+            jobs = [self.actions.disconnect(i) for i in ('torbox', 'trakt', 'torbox', 'alldebrid')]
+            finish(self.actions)
+        self.assertEqual(jobs[0]['job'], jobs[2]['job'])
+        self.assertEqual((len(most), max(most)), (3, 1))
+
+    def test_a_crash_ends_the_job_without_its_text(self):
+        with mock.patch.object(auth_flows, 'disconnect_service', side_effect=RuntimeError('leaks ' + SECRET)):
+            job = finish(self.actions, self.actions.disconnect('torbox'))
+        self.assertEqual(job['state'], 'failed')
+        self.assertNotIn(SECRET, json.dumps(job))
+        self.assertNoLeak(SECRET)
+
+    def test_closed(self):
+        view = self.actions.start('torbox')
+        self.actions.close()
+        self.assertEqual(self.engine.views[0]['state'], 'cancelled')
+        for call in (lambda: self.actions.start('torbox'), lambda: self.actions.disconnect('trakt'), self.actions.sync_umbrella):
+            with self.assertRaises(hub_actions.Closed):
+                call()
+        self.assertFalse(self.actions.busy(), view)
+
+    def test_the_watched_question(self):
+        put(POV, trakt__token='t', watched_indicators='1')
+        view = self.actions.start('mdblist')
+        self.engine.set(view['session'], state='connected', needs_watched_choice=True)
+        self.assertIsNone(self.actions.watched_pending())           # only one of the two is connected
+        put(POV, mdblist__token='m')
+        self.actions.invalidate()
+        self.assertEqual(self.actions.watched_pending()['session'], view['session'])
+        self.assertEqual(self.actions.snapshot()['watched_source'], 'trakt')
+        with mock.patch.object(auth_flows, 'set_watched_source', return_value={'pov': False, 'umbrella': False}):
+            finish(self.actions, self.actions.watched_source('mdblist'))
+        self.assertIsNotNone(self.actions.watched_pending())        # it failed: ask again
+        finish(self.actions, self.actions.watched_source('mdblist'))
+        self.assertIsNone(self.actions.watched_pending())
+        self.assertEqual((get(POV, 'watched_indicators'), self.actions.snapshot()['watched_source']), ('2', 'mdblist'))
+
+    def test_the_engine_lists_its_sessions(self):
+        engine = auth_flows.Engine()
+        with mock.patch.object(auth_flows, 'http', side_effect=auth_flows.AuthError('network')):
+            ids = [engine.start(i)['session'] for i in ('torbox', 'premiumize')]
+        self.assertEqual([view['session'] for view in engine.sessions()], ids)
+
+    def test_umbrella_sync_message(self):
+        put(POV, tb__token='x', tb__account_id='c')
+        job = finish(self.actions, self.actions.sync_umbrella())
+        self.assertEqual((job['state'], get(UMBRELLA, 'torboxtoken')), ('done', 'x'))
+        install(UMBRELLA, False)
+        self.assertEqual(finish(self.actions, self.actions.sync_umbrella())['state'], 'failed')
+
+
+# ------------------------------------------------------------------------------------------------ 11. phone_server
+class Wire:
+    """A socket in memory. Security software on a test machine can rewrite or reset loopback connections; nothing sits in here."""
+
+    def __init__(self, data):
+        self.data, self.sent = data, b''
+
+    def makefile(self, *args, **kwargs):
+        return io.BytesIO(self.data)
+
+    def sendall(self, data):
+        self.sent += data
+
+    def settimeout(self, seconds):
+        pass
+
+
+class PhoneServer(Case):
+    def setUp(self):
+        super().setUp()
+        self.engine = FakeEngine()
+        self.actions = hub_actions.Actions(engine=self.engine)
+        self.server = phone_server.PhoneServer(self.actions)
+        self.assertTrue(self.server.start())
+        self.addCleanup(self.server.stop)
+        self.bodies = []
+
+    def ask(self, method, path, body=None, headers=None):
+        """(status, headers, body) of one request; `path` is what follows the secret segment."""
+        return self.raw(method, '/%s/%s' % (self.server.token, path), body, headers)
+
+    def raw(self, method, path, body=None, headers=None):
+        body = b'' if body is None else body if isinstance(body, bytes) else json.dumps(body).encode('utf-8')
+        lines = dict({'Host': 'kodi', 'Content-Length': str(len(body))}, **(headers or {}))
+        head = '%s %s HTTP/1.1\r\n%s\r\n' % (method, path, ''.join('%s: %s\r\n' % pair for pair in lines.items()))
+        wire = Wire(head.encode('ascii') + body)
+        phone_server._Handler(wire, ('192.168.1.30', 50000), self.server._server)
+        answer = http.client.HTTPResponse(Wire(wire.sent), method=method)
+        answer.begin()
+        data = answer.read().decode('utf-8')
+        self.bodies.append(data)
+        return answer.status, dict(answer.getheaders()), data
+
+    def post(self, name, body):
+        status, _headers, data = self.ask('POST', 'api/' + name, body)
+        return status, json.loads(data)
+
+    def test_the_secret_segment(self):
+        import base64
+        self.assertGreaterEqual(len(base64.urlsafe_b64decode(self.server.token + '==')), 16)        # 128 bits
+        self.assertEqual(self.server.url, 'http://192.168.1.20:%d/%s/' % (self.server.port, self.server.token))
+        token = self.server.token
+        for path in ('/', '', '/favicon.ico', '/api/status', '/%s/api/status' % ('x' * len(token)), '/%s/' % token[:-1],
+                     '/%sx/' % token, '/x/%s/' % token, '/%D7%90/', '/?' + token, '/' + token + '/api/nonsense', '/' + token + '/../'):
+            for method in ('GET', 'POST'):
+                status, _headers, body = self.raw(method, path or '/x', b'{}' if method == 'POST' else None)
+                self.assertEqual((status, body), (404, ''), (method, path))
+        self.assertEqual(self.raw('DELETE', '/')[0], 404)
+        self.assertEqual((self.ask('GET', '')[0], self.ask('GET', 'api/status')[0]), (200, 200))
+        self.assertEqual(self.ask('GET', 'api/start')[0], 404)      # a write is never a GET
+        self.assertNoLeak(token)
+
+    def test_the_headers(self):
+        for method, path in (('GET', '/nothing'), ('PUT', '/nothing'), ('GET', '/%s/' % self.server.token), ('GET', '/%s/api/status' % self.server.token)):
+            _status, headers, _body = self.raw(method, path)
+            self.assertEqual([headers.get(k) for k in ('Cache-Control', 'Referrer-Policy', 'X-Content-Type-Options')],
+                             ['no-store', 'no-referrer', 'nosniff'], path)
+            self.assertNotIn('Python', headers.get('Server', ''))
+        self.assertIn("frame-ancestors 'none'", self.ask('GET', '')[1]['Content-Security-Policy'])
+        self.assertTrue(phone_ui.policy('n').startswith("default-src 'none'; script-src 'nonce-n';"))
+
+    def test_bodies(self):
+        self.assertEqual(self.ask('POST', 'api/start', b'x' * (phone_server.MAX_BODY + 1))[0], 413)
+        self.assertEqual(self.ask('POST', 'api/start', headers={'Content-Length': str(10 ** 12)})[0], 413)
+        for body in (b'not json', b'[1]', b'"x"', b'\xff\xfe'):
+            self.assertEqual(self.ask('POST', 'api/start', body)[0], 400, body)
+        self.assertEqual(self.ask('POST', 'api/start', b'{}', {'Content-Length': 'many'})[0], 400)
+        for body in ({}, {'service_id': 7}, {'service_id': 'nonsense'}, {'service_id': 'easynews'}):
+            self.assertEqual(self.post('start', body)[0], 400, body)
+        self.assertEqual(self.post('watched_source', {'source': 'local'})[0], 400)
+        self.assertEqual(self.engine.views, [])
+
+    def test_no_credential_in_any_answer(self):
+        for addon_id in (POV, UMBRELLA):
+            accounts = {s[addon_id]['account'] for s in services.SERVICES if addon_id in s}
+            put(addon_id, **{i.replace('.', '__'): 'dana' if i in accounts else SECRET for i in services.credential_ids(addon_id)})
+        self.ask('GET', 'api/status')
+        for ident in ('torbox', 'realdebrid', 'trakt', 'tmdb', 'realdebrid_umbrella'):
+            status, answer = self.post('start', {'service_id': ident})
+            self.assertEqual((status, answer['session']['service_id'], answer['session']['code']), (200, ident, 'WXYZ'))
+        self.post('easynews', {'username': 'dana', 'password': 'Typed-' + SECRET})
+        with mock.patch.object(auth_flows, 'http', side_effect=auth_flows.AuthError('network')):
+            self.post('disconnect', {'service_id': 'trakt'})
+            finish(self.actions)
+        status = json.loads(self.ask('GET', 'api/status')[2])
+        self.assertEqual({row['id'] for row in status['services']}, set(services.visible_ids()))
+        self.assertEqual(set(status), {'services', 'active_sessions', 'umbrella_installed', 'secondary_profile', 'watched_choice_pending',
+                                       'watched_source', 'jobs'})
+        self.assertNotIn(SECRET, '\n'.join(self.bodies))
+        self.assertNoLeak(SECRET, self.server.token, 'WXYZ', 'example/device')
+
+    def test_a_real_login_shows_the_code_and_never_the_token(self):
+        self.server.actions = actions = hub_actions.Actions(engine=auth_flows.Engine())
+        web = {'/device/code': (200, {'device_code': SECRET, 'user_code': 'AB12', 'verification_uri': 'https://offcloud.com/device', 'interval': 1}),
+               '/oauth/token': (200, {'access_token': SECRET}), '/account/info': (200, {'user_id': 'dana'})}
+        with mock.patch.object(auth_flows, 'http', lambda method, url, *a, **k: next(v for key, v in web.items() if key in url)):
+            session = self.post('start', {'service_id': 'offcloud'})[1]['session']['session']
+            states = set()
+            deadline = time.monotonic() + 15
+            while 'connected' not in states and time.monotonic() < deadline:
+                view = next(v for v in json.loads(self.ask('GET', 'api/status')[2])['active_sessions'] if v['session'] == session)
+                states.add(view['state'])
+                if view['state'] == 'waiting':
+                    self.assertEqual((view['code'], view['verification_url']), ('AB12', 'https://offcloud.com/device'))
+                time.sleep(0.1)
+        self.assertEqual((get(POV, 'oc.token'), view['account'], view['code']), (SECRET, 'dana', ''))
+        self.assertTrue({'waiting', 'connected'} <= states)
+        self.assertNotIn(SECRET, '\n'.join(self.bodies))
+        self.assertNoLeak(SECRET)
+        finish(actions)
+
+    def test_gemini_is_for_the_tv(self):
+        install('service.subtitles.kodipovilai')
+        status, answer = self.post('start', {'service_id': 'gemini'})
+        self.assertEqual((status, answer), (200, {'status': 'tv_only', 'message': 'לחיבור Gemini המשך מהמסך בטלוויזיה'}))
+        self.assertEqual((self.engine.views, BUILTINS), ([], []))
+
+    def test_easynews_is_cleaned_and_saved(self):
+        self.assertEqual(self.post('easynews', {'username': 'dana', 'password': ' \u200e '})[0], 400)
+        self.assertEqual(self.post('easynews', {'username': 'dana\nx', 'password': 'p'})[0], 400)
+        status, answer = self.post('easynews', {'username': '\u200fdana\u00a0', 'password': ' it\u2019s \u201cok\u201d '})
+        self.assertEqual((status, answer['status']), (200, 'accepted'))
+        self.assertEqual(finish(self.actions, answer)['state'], 'done')
+        self.assertEqual((get(POV, 'easynews_user'), get(POV, 'easynews_password'), get(UMBRELLA, 'easynews.password')), ('dana', 'it\'s "ok"', 'it\'s "ok"'))
+
+    def test_cancel(self):
+        session = self.post('start', {'service_id': 'torbox'})[1]['session']['session']
+        self.assertEqual(self.post('cancel', {'session': 'nonsense'})[0], 400)
+        self.assertEqual(self.post('cancel', {'session': session}), (200, {'status': 'ok'}))
+        self.assertEqual(self.engine.views[0]['state'], 'cancelled')
+        self.assertEqual(self.post('cancel', {})[0], 200)
+
+    def test_a_change_only_sets_the_flag_of_the_window(self):
+        calls = []
+        self.server.actions = hub_actions.Actions(engine=self.engine, on_change=lambda: calls.append(threading.current_thread().name))
+        self.post('start', {'service_id': 'torbox'})
+        self.assertEqual(len(calls), 1)
+
+    def test_after_the_window_closed(self):
+        self.actions.close()
+        self.assertEqual(self.post('disconnect', {'service_id': 'torbox'})[0], 503)
+
+    def test_ports(self):
+        self.assertFalse(set(phone_server.PORTS) & set(phone_server.GEMINI_PORTS))
+        self.assertEqual((phone_server.PORTS[0], phone_server.PORTS[-1]), (8775, 8795))
+        self.assertNotIn(self.server.port, phone_server.GEMINI_PORTS)
+        second = phone_server.PhoneServer(self.actions)
+        self.assertTrue(second.start())
+        self.addCleanup(second.stop)
+        self.assertNotEqual(second.port, self.server.port)
+        # every port of the range is taken: any free one, but never Gemini's
+        tried = []
+
+        class Port:
+            def __init__(self, port, owner):
+                tried.append(port)
+                if port in phone_server.PORTS:
+                    raise OSError
+                self.server_port = 8767 if len(tried) == 22 else 50123
+
+            def server_close(self):
+                tried.append('closed')
+        with mock.patch.object(phone_server, '_Server', Port):
+            self.assertEqual(phone_server.PhoneServer(self.actions)._bind().server_port, 50123)
+        self.assertEqual(tried[21:], [0, 'closed', 0])
+
+    def test_a_real_connection(self):
+        for attempt in range(8):            # see Wire: a filter on the way may reset a connection
+            link = http.client.HTTPConnection('127.0.0.1', self.server.port, timeout=5)
+            try:
+                link.request('GET', '/%s/' % self.server.token)
+                answer = link.getresponse()
+                self.assertEqual((answer.status, b'<html lang="he" dir="rtl"' in answer.read()), (200, True))
+                return
+            except ConnectionError:
+                time.sleep(0.05 * attempt)
+            finally:
+                link.close()
+        self.fail('no answer over TCP')
+
+    def test_stop_frees_the_port(self):
+        started = time.monotonic()
+        self.server.stop()
+        self.server.stop()
+        self.assertLess(time.monotonic() - started, 2)
+        self.assertFalse(self.server.alive)
+        self.assertEqual(self.server._server.socket.fileno(), -1)      # closed. Asking the port itself could reach another program's server
+
+    def test_it_stops_when_nobody_calls(self):
+        quiet = phone_server.PhoneServer(self.actions, idle_seconds=0.2)
+        quiet.start()
+        quiet._thread.join(5)
+        self.assertFalse(quiet.alive)
+        before = self.server._deadline
+        time.sleep(0.02)
+        self.ask('GET', 'api/status')
+        self.assertGreater(self.server._deadline, before)
+        self.assertEqual(phone_server.IDLE_SECONDS, 900)
+
+    def test_the_address(self):
+        for value in ('127.0.0.1', '169.254.3.4', '0.0.0.0', '8.8.8.8', '', 'Busy', '::1'):
+            self.assertFalse(phone_server.is_lan_address(value), value)
+        for value in ('192.168.1.2', '10.0.0.7', '172.20.1.1', '100.64.0.9'):
+            self.assertTrue(phone_server.is_lan_address(value), value)
+        with mock.patch.object(phone_server, 'lan_ip', lambda: ''):
+            self.assertFalse(phone_server.PhoneServer(self.actions).start())
+
+
+# ------------------------------------------------------------------------------------------------ 12. phone_ui
+class PhonePage(unittest.TestCase):
+    PAGE = phone_ui.page('NONCE123')
+
+    def test_what_the_page_needs(self):
+        for text in ('dir="rtl"', 'lang="he"', '<bdi dir="ltr">', "document.execCommand('copy')", 'navigator.clipboard', 'noopener noreferrer',
+                     '#0E131A', '#161E29', '#E2BD6F', '#ECF1F6', '#A5B4C5', 'העתק קוד', 'פתח עמוד אישור', 'ממתין לאישור...', 'POLL_MS = 1500',
+                     'המשך מהמסך בטלוויזיה', 'סנכרן שירותי דבריד מהפרופיל הראשי', 'ללא הצפנה'):
+            self.assertIn(text, self.PAGE)
+        self.assertRegex(self.PAGE, r'<bdi dir="ltr">HTTP</bdi>')
+
+    def test_nothing_comes_from_elsewhere(self):
+        self.assertNotRegex(self.PAGE, r'(?:src|href)="|@import|url\(|innerHTML|insertAdjacentHTML|outerHTML|document\.write|eval\(')
+        self.assertEqual(self.PAGE.count('<script'), 1)
+        self.assertIn('<script nonce="NONCE123">', self.PAGE)
+        self.assertNotIn('__NONCE__', self.PAGE)
+        self.assertIn("'nonce-NONCE123'", phone_ui.policy('NONCE123'))
+
+    def test_no_secret_in_the_page(self):
+        for value in (auth_flows.PREMIUMIZE_CLIENT_ID, auth_flows.REAL_DEBRID_CLIENT_ID):
+            self.assertNotIn(value, self.PAGE)
+        self.assertNotRegex(self.PAGE, r'client_secret|access_token|api_key')
+
+    def test_the_script_calls_only_routes_that_exist(self):
+        called = set(re.findall(r"act\('(\w+)'", self.PAGE))
+        self.assertEqual({'api/' + name for name in called}, set(phone_server.POST_ROUTES))
+
+    def test_every_id_the_script_uses_exists(self):
+        ids = set(re.findall(r' id="([\w-]+)"', self.PAGE)) | set(re.findall(r"\.id = '(\w+)'", self.PAGE))
+        self.assertEqual(set(re.findall(r"\$\('([\w-]+)'\)", self.PAGE)) - ids, set())
+
+
+# ------------------------------------------------------------------------------------------------ 13. the TV window
+def tv_window(engine):
+    """AccountHubWindow without Kodi: controls are mocks, properties a dict, the phone server is not started."""
+    window = hub_window.AccountHubWindow('AccountHub.xml', '', 'Default', '1080i')
+    window.actions = hub_actions.Actions(engine=engine, on_change=window.changed.set)
+    window.props, window.list, window.focus = {}, mock.MagicMock(), []
+    window.list.getSelectedPosition.return_value = 0
+    window.setProperty = window.props.__setitem__
+    window.getControl = lambda ident: window.list
+    window.setFocusId, window.getFocusId = window.focus.append, lambda: hub_window.PANEL_BUTTON
+    window.phone = types.SimpleNamespace(url='http://192.168.1.20:8775/abc/', alive=True, stop=mock.MagicMock(), start=mock.MagicMock())
+    window.onInit()
+    return window
+
+
+class TvWindow(Case):
+    def setUp(self):
+        super().setUp()
+        self.dialog = mock.MagicMock()
+        self.dialog.select.return_value = -1
+        for patcher in (mock.patch.object(sys.modules['xbmcgui'], 'Dialog', lambda: self.dialog),
+                        mock.patch.object(hub_window.xbmcgui.WindowXMLDialog, 'close', lambda window: None, create=True),
+                        mock.patch.object(qr_helper, 'make_qr', lambda text: 'qr:' + text)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.engine = FakeEngine()
+        self.window = tv_window(self.engine)
+
+    def click(self, service_id):
+        rows = [row['id'] for row in self.window._rows]
+        self.window.list.getSelectedPosition.return_value = rows.index(service_id)
+        self.window.onClick(hub_window.LIST)
+        self.window.pump()
+
+    def settle(self):
+        for thread in self.window._qr_threads:
+            thread.join(5)
+        finish(self.window.actions)
+        self.window.pump()
+
+    def test_idle(self):
+        self.window.pump()
+        self.settle()
+        props = self.window.props
+        self.assertEqual((props['panel_mode'], props['panel_url'], props['panel_qr']), ('idle', self.window.phone.url, 'qr:' + self.window.phone.url))
+        self.assertEqual([row['id'] for row in self.window._rows], list(services.visible_ids()))
+        self.window.list.reset.reset_mock()
+        self.window.pump()
+        self.window.list.reset.assert_not_called()          # nothing changed: the list is left alone
+
+    def test_without_a_network_the_remote_still_works(self):
+        self.window.phone.url, self.window.phone.alive = '', False
+        self.window.pump()
+        self.assertEqual((self.window.props['panel_url'], self.window.props['panel_qr']), ('', ''))
+        self.assertTrue(self.window.props['panel_text'])
+        self.click('torbox')
+        self.window.pump()
+        self.assertEqual(self.window.props['panel_code'], 'WXYZ')
+
+    def test_a_login_with_the_remote(self):
+        self.window.pump()
+        self.click('torbox')
+        self.settle()
+        props = self.window.props
+        self.assertEqual([props['panel_' + k] for k in ('mode', 'service', 'code', 'url', 'time', 'button', 'qr')],
+                         ['login', 'TorBox', 'WXYZ', 'example/device', '10:00', 'ביטול', 'qr:https://example/device?c=WXYZ'])
+        self.assertEqual(props['phone'], self.window.phone.url)
+        self.window.onClick(hub_window.PANEL_BUTTON)
+        self.window.pump()
+        self.window.pump()
+        self.assertEqual((self.engine.views[0]['state'], props['panel_mode']), ('cancelled', 'idle'))
+        self.assertEqual(self.window.focus[-1], hub_window.LIST)      # the focused button disappeared
+
+    def test_a_login_from_the_phone_shows_here(self):
+        self.window.pump()
+        session = self.window.actions.start('alldebrid', phone=True)['session']
+        self.assertTrue(self.window.changed.is_set())
+        self.window.pump()
+        self.assertEqual(self.window.props['panel_service'], 'AllDebrid')
+        self.engine.set(session, state='failed', error_text='שגיאה')
+        self.window.pump()
+        self.assertEqual((self.window.props['panel_button'], self.window.props['panel_code']), ('חזרה', ''))
+        self.assertIn('שגיאה', self.window.props['panel_text'])
+
+    def test_tmdb_shows_no_code_and_no_request(self):
+        panel = hub_window.login_panel(dict(FakeEngine().start('tmdb'), user_code='',
+                                            verification_url='https://www.themoviedb.org/auth/access?request_token=' + SECRET), 'qr')
+        self.assertEqual((panel['code'], panel['url']), ('', 'www.themoviedb.org/auth/access'))
+
+    def test_easynews_with_the_remote(self):
+        self.window.pump()
+        self.dialog.input.side_effect = ['dana', 'hunter2']
+        self.click('easynews')
+        self.settle()
+        self.assertEqual((get(POV, 'easynews_user'), get(POV, 'easynews_password')), ('dana', 'hunter2'))
+        self.assertEqual(self.dialog.input.call_args[1], {'option': 2})             # the password is hidden
+        self.assertEqual(NOTICES, ['פרטי Easynews נשמרו'])
+        self.assertNoLeak('hunter2')
+
+    def test_disconnect_asks_first(self):
+        put(POV, tb__token='x', tb__account_id='c')
+        self.window.pump()
+        self.dialog.select.return_value, self.dialog.yesno.return_value = 1, False
+        self.click('torbox')
+        self.settle()
+        self.assertEqual(get(POV, 'tb.token'), 'x')
+        self.dialog.yesno.return_value = True
+        self.click('torbox')
+        self.settle()
+        self.assertEqual(get(POV, 'tb.token'), '')
+
+    def test_gemini_runs_after_the_window(self):
+        install('service.subtitles.kodipovilai')
+        self.window.pump()
+        self.click('gemini')
+        self.assertTrue(self.window.closed)
+        self.assertEqual((self.window.after, BUILTINS), ('RunScript(service.subtitles.kodipovilai,action=connect_gemini)', []))
+
+    def test_the_watched_question_once_and_the_phone_first(self):
+        put(POV, trakt__token='t', mdblist__token='m')
+        self.window.pump()
+        session = self.window.actions.start('mdblist', phone=True)['session']
+        self.engine.set(session, state='connected', needs_watched_choice=True)
+        self.window.pump()
+        self.dialog.select.assert_not_called()                          # the phone has the question on its screen
+        self.window._pending_since[session] -= hub_window.PHONE_ANSWER_TIME
+        self.dialog.select.return_value = 1
+        self.window.pump()
+        self.settle()
+        self.dialog.select.assert_called_once()
+        self.assertEqual(get(POV, 'watched_indicators'), '2')
+
+    def test_no_control_is_touched_off_the_owner_thread(self):
+        with open(os.path.join(REPO, WIZARD, 'resources', 'libs', 'accounts_auth', 'hub_window.py'), encoding='utf-8') as handle:
+            source = handle.read()
+        self.assertEqual(re.findall(r'Thread\(target=(\w+)', source), ['make'])       # the only thread it makes: the QR image
+        self.assertNotIn('doModal', source.split('"""', 2)[2])
+        for name in ('hub_actions', 'phone_server'):
+            with open(os.path.join(REPO, WIZARD, 'resources', 'libs', 'accounts_auth', name + '.py'), encoding='utf-8') as handle:
+                self.assertNotRegex(handle.read(), r'xbmcgui|getControl|setProperty|ListItem')
+
+    def test_a_closed_window_leaves_nothing(self):
+        self.window.pump()
+        self.click('torbox')
+        self.window.release(Monitor())
+        self.window.phone.stop.assert_called_once()
+        self.assertEqual(self.engine.views[0]['state'], 'cancelled')
+
+    def test_open_and_fallback(self):
+        with mock.patch.object(hub_window, 'open_account_hub', return_value=True):
+            hub.open_hub()
+        self.assertEqual(BUILTINS, [])
+        for broken in ({'return_value': False}, {'side_effect': RuntimeError(SECRET)}):
+            BUILTINS.clear()
+            with mock.patch.object(hub_window, 'open_account_hub', **broken):
+                hub.open_hub()
+            self.assertEqual(BUILTINS, ['RunPlugin(plugin://plugin.video.pov/?mode=myservices&pov_native=1)'])
+        self.assertNoLeak(SECRET)
+
+    def test_a_window_that_never_loads_is_given_up(self):
+        self.window.ready, self.window.show = False, lambda: None
+        with mock.patch.object(hub_window, 'LOAD_SECONDS', -1), mock.patch.object(hub_window, 'AccountHubWindow', return_value=self.window):
+            self.assertFalse(hub_window.open_account_hub())
+        self.assertTrue(self.window.closed)
+        self.assertNotIn(hub_window.OPEN_PROPERTY, WINDOW)
+
+    def test_a_second_press(self):
+        WINDOW[hub_window.OPEN_PROPERTY] = 'opening:%f' % time.time()
+        with mock.patch.object(hub_window, 'AccountHubWindow', side_effect=AssertionError('opened twice')):
+            self.assertTrue(hub_window.open_account_hub())
+        for stale in ('opening:1', 'opening:x', '13000'):
+            WINDOW[hub_window.OPEN_PROPERTY] = stale                # getCondVisibility of the stub: not visible
+            self.assertFalse(hub_window._already_open(Window()), stale)
+
+
+class TvXml(unittest.TestCase):
+    PATH = os.path.join(REPO, WIZARD, 'resources', 'skins', 'Default', '1080i', 'AccountHub.xml')
+    NAV = ('onup', 'ondown', 'onleft', 'onright')
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = ET.parse(cls.PATH).getroot()
+        cls.controls = {int(c.get('id')): c for c in cls.root.iter('control') if c.get('id')}
+        with open(cls.PATH, encoding='utf-8') as handle:
+            cls.source = handle.read()
+
+    def test_ids(self):
+        ids = [c.get('id') for c in self.root.iter('control') if c.get('id')]
+        self.assertEqual(len(ids), len(set(ids)))
+        used = {hub_window.LIST: 'list', hub_window.REFRESH: 'button', hub_window.CLOSE: 'button', hub_window.SYNC_UMBRELLA: 'button',
+                hub_window.SYNC_MASTER: 'button', hub_window.PANEL_BUTTON: 'button'}
+        self.assertEqual({i: self.controls[i].get('type') for i in used}, used)
+        self.assertEqual(self.root.findtext('defaultcontrol'), str(hub_window.LIST))
+
+    def test_navigation(self):
+        for ident, control in self.controls.items():
+            for tag in self.NAV:
+                targets = control.findall(tag)
+                self.assertTrue(targets, (ident, tag))
+                for target in targets:
+                    self.assertIn(int(target.text), self.controls, (ident, tag))
+        self.assertEqual([c.get('type') for c in self.root.iter('control') if c.get('type') in ('button', 'list') and not c.get('id')], [])
+
+    def test_every_way_leads_to_a_visible_control(self):
+        """In each combination of the optional buttons, exactly one target per direction, and that control is on screen."""
+        for umbrella in (True, False):
+            for master in (True, False):
+                for button in (True, False):
+                    state = {'umbrella': umbrella, 'master': master, 'panel_button': button}
+
+                    def holds(condition):
+                        return all(state[re.search(r'Property\((\w+)\)', part).group(1)] == part.startswith('!') for part in condition.split(' + '))
+                    shown = {100, 101, 201, 202} | ({203} if umbrella else set()) | ({204} if master else set()) | ({300} if button else set())
+                    for ident in shown:
+                        for tag in self.NAV:
+                            live = [int(t.text) for t in self.controls[ident].findall(tag) if holds_or_plain(t, holds)]
+                            self.assertEqual(len(live), 1, (ident, tag, state))
+                            self.assertIn(live[0], shown, (ident, tag, state))
+
+    def test_the_window_sets_every_property_the_file_reads(self):
+        panel = set(hub_window.phone_panel('', '', False)) | set(hub_window.login_panel(FakeEngine().start('torbox'), ''))
+        self.assertEqual(set(hub_window.phone_panel('', '', False)), set(hub_window.phone_panel('x', '', False)))
+        self.assertEqual(set(hub_window.phone_panel('', '', False)), set(hub_window.login_panel(FakeEngine().start('torbox'), '')))
+        known = {'panel_' + key for key in panel} | {'title', 'profile', 'umbrella', 'umbrella_text', 'master', 'busy', 'phone'}
+        self.assertEqual(set(re.findall(r'Window\.Property\((\w+)\)', self.source)) - known, set())
+        row = {'id': 'x', 'name': 'x', 'icon': '', 'state': 'connected', 'state_label': '', 'description': '', 'account': '', 'umbrella': '', 'umbrella_label': ''}
+        self.assertEqual(set(re.findall(r'ListItem\.Property\((\w+)\)', self.source)) - set(hub_window.row_props(row)), set())
+
+    def test_images_exist(self):
+        prefix = 'special://home/addons/%s/' % WIZARD
+        for path in set(re.findall(re.escape(prefix) + r'([^<]+)', self.source)):
+            self.assertTrue(os.path.isfile(os.path.join(REPO, WIZARD, *path.split('/'))), path)
+
+
+def holds_or_plain(target, holds):
+    return not target.get('condition') or holds(target.get('condition'))
 
 
 def tearDownModule():

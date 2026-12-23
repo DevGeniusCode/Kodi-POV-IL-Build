@@ -157,6 +157,21 @@ def deny_in_child_profile(mode, handle):
     return True
 
 
+def is_account_route(mode, action):
+    """The Account Hub's routes. acctmgr, run_acctmgr and install_acctmgr are pinned names that older tiles and skins still call."""
+    return mode in ('account_hub', 'accounts_sync', 'acctmgr', 'run_acctmgr') or (mode == 'install' and action == 'install_acctmgr')
+
+
+def deny_accounts():
+    """The gate of the account routes: open, except in a child profile, where a parent has to type Kodi's master code first.
+    True (the user was told) = do not go on. A module that cannot load raises, so the route stays shut."""
+    guard = importlib.import_module(GUARD)
+    if guard.active_policy() is None:
+        return False
+    parental = importlib.import_module(PACKAGE + 'parental_profiles')
+    return not parental.confirm_parent('חיבור חשבונות')
+
+
 def dispatch(mode, params, handle):
     """Run one of ROUTES."""
     if mode == 'profiles':

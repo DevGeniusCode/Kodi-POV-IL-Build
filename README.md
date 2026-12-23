@@ -15,6 +15,7 @@
 3. [The Installation Engine](#3-the-installation-engine)
     - [A. Repositories, Native Provisioning & the First‑Run Bootstrap](#a-repositories-native-provisioning--the-first-run-bootstrap)
     - [B. Install, Updates & Self‑Healing](#b-install-updates--self-healing)
+    - [C. Account Hub](#c-account-hub-accounts_auth)
 4. [Build‑Config System (`config_policy.json`)](#4-build-config-system-config_policyjson)
 5. [Assets & Dynamic Media Management](#5-assets--dynamic-media-management)
 6. [Runtime Cross‑Addon Patching](#6-runtime-cross-addon-patching)
@@ -75,7 +76,7 @@ Three classes of payload:
 | Payload                         | What                                                                                                                  | How the device gets it                                                                                                                                  |
 |---------------------------------|-----------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **Our add-ons**                 | Wizard, skins, subtitles, favourites, helpers, the two repository add-ons                                             | `repository.povil` (our own `<dir>`, index + every zip verified with sha256 by Kodi); Kodi installs and updates them                                      |
-| **Third-party content add-ons** | `plugin.video.pov`, `plugin.video.idanplus`, `plugin.video.youtube`, `resource.language.he_il`, Account Manager (`script.module.acctmgr` + `acctvwr`), optional Umbrella / Otaku / Arctic Fuse 3 | `repository.povil.upstream` aggregates the developers' own indexes (it is separate on purpose, see below); the Wizard asks Kodi to install them, and they keep updating from their developers. **No third-party code is stored in this repository or on our site.** |
+| **Third-party content add-ons** | `plugin.video.pov`, `plugin.video.idanplus`, `plugin.video.youtube`, `resource.language.he_il`, optional Umbrella / Otaku / Arctic Fuse 3 | `repository.povil.upstream` aggregates the developers' own indexes (it is separate on purpose, see below); the Wizard asks Kodi to install them, and they keep updating from their developers. **No third-party code is stored in this repository or on our site.** |
 | **`config-<ver>.zip`**          | The `userdata/` tree (settings, favourites, sources, skin settings, POV settings)                                     | Not an add-on. `config/config.json` names it; `config_apply.py` applies it per `config_policy.json` — **always the final step** of a fresh install        |
 
 ### Two install paths
@@ -161,7 +162,9 @@ the master). Everything the engine keeps per profile — the `kodipovil.provisio
   deterministic: sorted entries, fixed timestamps, so unchanged add-ons produce identical bytes). There is no release asset to
   prune and no zip in git history.
 - `upstream-health.yml` — daily (and on changes to `repository.povil.upstream/`): `check_upstreams.py` fetches every
-  third-party index the upstream repository lists.
+  third-party index the upstream repository lists, and `check_accounts_schema.py` compares the setting ids and routes the Account Hub uses with
+  the current POV and Umbrella. A second job runs the Hub's offline tests (`accounts_tests/test_accounts.py`). Changes to the Hub, the
+  profiles, the host repairs or the patches start it too.
 
 **One-time setup:** repository Settings → Pages → Source = **GitHub Actions**; Settings → Environments → `github-pages` must
 allow the `main` branch.
@@ -184,14 +187,12 @@ id, a missing required add-on (both repositories, the Wizard), `repository.povil
 `--base-url`, `repository.povil.upstream` pointing back at our site, or a finished site that fails `verify()` (index and zip
 checksums, zip contents, `config.json`). It warns about versions with letter suffixes (Kodi's comparison of those is unverified).
 
-**Filtered third-party indexes** (`FILTERED_UPSTREAMS` in `gen_repo.py`): Zaxxon709's index carries Account Manager, which we need,
-next to `skin.fentastic 100.x` and `script.fentastic.helper 100.x`, which would replace our forks (Kodi installs the highest version of
-an id). At build time `gen_repo.py` fetches that index, keeps only `script.module.acctmgr` and `script.module.acctvwr`, and publishes
-`upstream/zaxxon709/addons.xml` + `.sha256`. `repository.povil.upstream` points its `<info>` / `<checksum verify="sha256">` at that
-copy and its `<datadir>` straight at Zaxxon709's own zip server: Kodi downloads the zips from them and we store none of their code.
-A temporary outage of their server never breaks our build: the sources are tried in the order live upstream -> the copy of the
-previous deploy (read from our own site) -> an empty index (first deploy only; the add-ons are then simply not offered until a later
-deploy). The build prints which one was used.
+**Filtered third-party indexes** (`FILTERED_UPSTREAMS` in `gen_repo.py`, **empty today**): the tool for a third-party index that carries an
+add-on we need next to ids of ours (Kodi installs the highest version of an id, so theirs would replace our forks). At build time
+`gen_repo.py` fetches such an index, keeps only the wanted ids and publishes `upstream/<name>/addons.xml` + `.sha256`;
+`repository.povil.upstream` points its `<info>` / `<checksum verify="sha256">` at that copy and its `<datadir>` at the third party's own zip
+server, so we store none of their code. A temporary outage never breaks our build: the sources are tried in the order live upstream -> the
+copy of the previous deploy (read from our own site) -> an empty index. The build prints which one was used.
 
 **`check_upstreams.py`** fails on: a third-party checksum or index that cannot be fetched or parsed, an upstream index that
 carries an **id of ours** (Kodi installs the highest version found anywhere, so an upstream `skin.fentastic 100.x` would replace
@@ -207,7 +208,7 @@ warning) and the third party's own index is checked directly. A stale upstream c
 - Never hand-edit anything that `gen_repo.py` generates. `repository.povil/addon.xml` must keep naming the site in `uservar.py`
   (`REPO_BASE_URL`); a fork changes both.
 - A new third-party add-on is a new `<dir>` in `repository.povil.upstream/addon.xml` (copy the upstream's version ranges), plus its
-  id in `check_upstreams.REQUIRED`. When an upstream index carries ids of ours (Account Manager's does), add it to
+  id in `check_upstreams.REQUIRED`. When an upstream index carries ids of ours, add it to
   `FILTERED_UPSTREAMS` instead: nothing third-party is ever copied into this repository.
 
 
@@ -292,7 +293,7 @@ Manager and the skins; the start-up healing is silent.
 **Provision lists** (`provisioner.py`):
 
 ```
-PROVISION_IDS = script.module.acctmgr (Zaxxon709, filtered index) · plugin.video.pov · plugin.video.idanplus ·
+PROVISION_IDS = plugin.video.pov · plugin.video.idanplus ·
                 plugin.video.youtube · resource.language.he_il · script.xbmc.unpausejumpback
 OWN_PROVISION_IDS = plugin.program.autocompletion · plugin.program.orderfavourites-hebrew ·
                     script.fentastic.helper · service.subtitles.kodipovilai   (+ the default skin on a fresh install)
@@ -338,8 +339,8 @@ fresh install, so they start configured.
   1. **Pre-flight, before anything is deleted:** `config/config.json` loads (with a sha256) and every file the Wizard itself downloads
      (our `repo/addons.xml`, both repository zips, the config pack) answers a one-byte ranged GET. Offline or unreachable → a Hebrew
      dialog and nothing is touched. (The wipe removes the repository add-ons too; the next start bootstraps them again.)
-  2. **Questions:** what to keep (nothing is pre-selected): Account Manager + POV (the add-ons and their data are excluded from the
-     wipe as whole folders, as the existing keep switches do), Umbrella, `profiles.xml` (profile contents are rebuilt); then two
+  2. **Questions:** what to keep (nothing is pre-selected): POV (the add-on and its data are excluded from the
+     wipe as whole folders, as the existing keep switch does), Umbrella, `profiles.xml` (profile contents are rebuilt); then two
      confirmations. The keep flags are set in memory only and every other `KEEP*` switch is forced off (a clean reinstall ignores the
      user's Fresh Start switches).
   3. **Quiesce:** `addon_update_watch` stands down while the window property `kodipovil.clean_reinstall` is set; Kodi's add-on
@@ -349,6 +350,32 @@ fresh install, so they start configured.
      rows of the Addons DB whose add-on no longer exists are deleted; the Wizard's retained config pack, the build settings
      (`installed`, `config_applied_version`, `fresh_build_auto_install_done`, ...) and every `kodipovil.*` marker are reset; then
      `fresh_install.begin()` and the same hard kill as Fresh Start. A wipe cancelled half way still arms the resume.
+
+### C. Account Hub (`accounts_auth/`)
+
+"מרכז החשבונות" connects TorBox, Real-Debrid, AllDebrid, Premiumize, Offcloud, Easynews, Trakt, MDBList and TMDb for POV, and for Umbrella when it is
+installed. It opens from every "connect accounts" entry (`mode=account_hub`; the older `acctmgr`, `run_acctmgr` and `install_acctmgr` still work)
+and has two faces on one engine:
+
+- **The TV window** (`hub_window.py`, `AccountHub.xml`) needs only the remote: choose a service, then scan the QR code or type the code shown.
+- **The phone page** (`phone_server.py`, `phone_ui.py`): the window shows a QR code of `http://<box>:<port>/<random token>/`, a Hebrew page on the
+  local network that does the same. Ports 8775-8795 (Gemini's pairing has 8765-8769); any request without the token gets a 404.
+
+| Module | Role |
+|---|---|
+| `services.py` | The registry: every service with its setting ids in POV and Umbrella, and `inspect_all()` (state without values) |
+| `auth_flows.py` | The logins (`ENGINE`: device code / PIN / approval page), Easynews, `disconnect_service`, `set_watched_source` |
+| `static_mirror.py`, `mirror_state.py` | Copy fixed keys from POV to Umbrella; what was copied is remembered as a fingerprint |
+| `hub_actions.py` | What both screens call: logins, one settings write at a time off the screen's thread, results as plain data |
+| `hub_window.py`, `phone_server.py`, `phone_ui.py`, `qr_helper.py` | The two screens and the local QR images |
+| `hub.py` | `open_hub()` and "sync to Umbrella now"; POV's own accounts screen is the fallback when the window cannot open |
+
+Rules: tokens and passwords never leave Kodi (no HTTP answer, no log line); an Easynews password typed on the phone travels to Kodi over plain HTTP on
+the home network, and the page says so. **Real-Debrid is authorized separately** for POV, for Umbrella and for each profile, because its tokens rotate
+and a shared pair can stop working. Gemini belongs to the subtitle add-on: the Hub shows its state from the window property
+`kodipovilai.gemini.configured`, and closes before it starts the add-on's own pairing. In a **child profile** the Hub asks for the parent's code (Kodi's
+master lock). A secondary profile can take the main profile's fixed-key debrid services; Real-Debrid only by an explicit choice; Trakt, MDBList and
+TMDb never.
 
 ---
 
@@ -432,7 +459,7 @@ no‑fanart defaults. The fix added it to the policy as:
 - Other files there: `qricon.jpg` (`CONTACTICON`, the QR of the Contact window), `kodi_rd_il_icon.png` (`HEADERIMAGE`, the notification window), `skins_bg.jpg` (`SKINS_BG`, a placeholder
   for a future preview composite of the skins), `tonight.png`, and `profile-ui/`. The skins read `profile-ui/*` and `tonight.png` by absolute `special://home/addons/plugin.program.kodipovilwizard/...`
   paths: never move them.
-- The POV repair step `_maybe_install_pov_gemini_icon` copies the subtitle add-on's `resources/media/gemini.png` into POV's `resources/skins/Default/media/` (the Account Manager list icon).
+- The POV repair step `_maybe_install_pov_gemini_icon` copies the subtitle add-on's `resources/media/gemini.png` into POV's `resources/skins/Default/media/` (the Gemini row of the Account Hub uses it).
 
 ### Known items (open, not fixed)
 
@@ -761,9 +788,8 @@ source‑hook patches live in the Wizard's patch registry ([§6](#6-runtime-cros
   choose correct Hebrew verb/adjective gender
   forms. It **falls back to existing human Hebrew subtitles** when available and
   never wastes API quota on already‑translated content.
-- **Gemini setup** is reached from POV's *My Services* menu (the injected Gemini
-  entry) and runs in the addon's own `default.py` (`action=connect_gemini`) via
-  `RunScript`, so the injected hook stays a tiny click‑forwarder.
+- **Gemini setup** is reached from the Account Hub (§3.C) and the add-on's own settings, and runs in
+  the addon's own `default.py` (`action=connect_gemini`) via `RunScript`.
 - It provides the **DarkSubs‑style** auto‑subtitle UX (immediate top overlay,
   per‑source status) **natively** — the old DarkSubs/`All_Subs` addon it replaced
   is gone (see [§10](#10-removed--legacy-components)). Comments that mention
@@ -837,7 +863,7 @@ Kodi owns profiles: `profiles.xml`, PIN locks, the in-memory profile list and ea
 | **Build defaults**      | A new profile is seeded from the build's hash-verified config pack, so it starts with the same skin, favourites, language and add-on settings as the master (9.3).   |
 | **Picker & login**      | A "who is watching" card window (`mode=profiles`) and a branded login screen, opened from the main menu, the AF3 tools list and a seeded home favourites tile.                                 |
 | **Adult & child types** | A child profile gets a restricted child Home, an age limit (0-17), per-title parental approvals, and enforced filtering in POV, Umbrella and Idan Plus (9.5).        |
-| **Explicit sharing**    | The parent may copy selected service accounts (Real-Debrid, AllDebrid, Premiumize, TorBox, Trakt, MDBList, TMDB) into a profile. Nothing is copied implicitly.       |
+| **Explicit sharing**    | The parent may copy the fixed-key debrid accounts into a new profile, and a secondary profile can take them later in the Account Hub. Nothing is copied implicitly.  |
 | **NOX player controls** | Player-style chooser, player settings, "change source" and "episodes" routes for the NOX skin (`player_styles.py`).                                                  |
 
 Design rules that hold everywhere in the feature:
@@ -1097,7 +1123,7 @@ The guard is parental filtering inside Kodi. It is **not** protection against fi
 | Layer | Mechanism                                                                                                                                                                       |
 |-------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | 1     | **Skin:** the child Home shows only the child layout (flag `POVILChild`); the adult controls are hidden (9.6).                                                                   |
-| 2     | **Router gate** (`hooks.deny_in_child_profile`): build management is unreachable from a child profile.                                                                           |
+| 2     | **Router gate** (`hooks.deny_in_child_profile`): build management is unreachable from a child profile. The Account Hub asks for the parent's code instead (`hooks.deny_accounts`). |
 | 3     | **Host hooks** (`parental_control` patches): directory guard hides rows that are not allowed; route guard rejects account/settings/cloud/download routes; stamping hooks capture each row's classification; play guards call `permit_play()` before playback. Idan Plus is blocked entirely via `unclassified_source_allowed()` (live sources carry no classification). |
 | 4     | **Playback watcher** (`profile_service`): in a child profile, playback without a valid, profile-bound receipt from `permit_play()` is stopped — this also covers unsupported add-ons.   |
 | 5     | **Kodi native locks and PINs** (required during setup).                                                                                                                         |
@@ -1311,6 +1337,8 @@ reintroduce them or references to them**:
 - **Twilight (`plugin.video.twilight`)** — predecessor to POV. `config_policy.json`
   `cleanup.remove_paths` deletes stale `userdata/addon_data/plugin.video.twilight`
   so it can't resurrect menus/settings.
+- **Account Manager (`script.module.acctmgr`, `script.module.acctvwr`)** — removed from its server in November 2026; replaced by the
+  Account Hub (§3.C). Only its old route names remain, as entries to the Hub.
 - **The legacy monolithic build zip & brute‑force wipe** — replaced wholesale by
   the repository + config‑pack model.
 - **`ModularUpdater`, `HeadlessInstaller`, the `install_manager` window (its downloader / extractor machinery), `manifest.json`, the rolling
@@ -1347,6 +1375,8 @@ reintroduce them or references to them**:
 │       ├── build_config.py                  # package userdata/ → config-<ver>.zip
 │       ├── gen_repo.py                      # build the whole repository site (addons.xml, zips, config/, aliases) and verify it
 │       ├── check_upstreams.py               # health + collision check of repository.povil.upstream
+│       ├── check_accounts_schema.py         # the Account Hub's setting ids and routes against the current POV / Umbrella (--local: _reference_addons/)
+│       ├── accounts_tests/test_accounts.py  # offline tests of the Account Hub (stdlib unittest, no Kodi)
 │       ├── check_favourites.py              # CI: userdata/favourites.xml must match favourites_config.json
 │       ├── format_fentastic_settings.py     # sorts / categorizes skin.fentastic settings.xml (same module as RunScript mode=sort_settings)
 │       └── ...
@@ -1393,7 +1423,7 @@ one or two files. Every new folder lives inside `plugin.program.kodipovilwizard/
 | `build/`         | `wizard_actions`                                                                           | The `Wizard` class: fresh / normal install, GUI fix, theme, quick update, restart, force-close                                                                                                |
 | `skins/`         | `skin_catalog`, `skin_manager`, `skin_packs`, `switcher`, `af3_tools`, `favourites_sync`, `skin_settings`, `fentastic_manager`, `onyx_home/` (`favourites_row`, `pvr_row`, `hero_details`), `search_provider_picker` | The skin catalog (default skin, on-demand rule, seeding guard), the Skin Manager menu (browse / install / switch), on-demand skins (Estuary / NOX / Onyx / AF3) and their auto-update, the Switch Skin flow, the AF3 tools menu, the favourites rewrite on a switch; `skin_settings`: the `lookandfeel.*` JSON-RPC helpers (`switch_to_skin`, `skin_to_default`, `look_and_feel_data`); `fentastic_manager`: FENtastic helper data / skin XMLs kept across a wipe and the home-widget layout a quick update leaves alone; `onyx_home/`: the Onyx home's favourites / live TV rows and its hero details. |
 | `addons/`        | `umbrella`, `debrid_notice`                                                                                 | Add-on install / management (today Umbrella + CocoScrapers, from their official repositories); the home for all add-on management (POV, Umbrella, Idan Plus, a future POV/Umbrella selector)                                     |
-| `accounts_auth/` | `acctmgr`                                                                                  | Account Manager Lite: pilot install and install-for-everyone                                                                                                                                  |
+| `accounts_auth/` | `services`, `auth_flows`, `static_mirror`, `mirror_state`, `qr_helper`, `hub_actions`, `hub_window`, `phone_server`, `phone_ui`, `hub` | The Account Hub: logins of POV and Umbrella on the TV and from a phone (§3.C) |
 | `system/`        | `kodi_version`, `speedtest`, `playlist_timeout`                                                                | The official-Kodi release check (Android / Windows) and the network speed tests                                                                                                               |
 | `host_repairs/`  | 20 patcher / repair modules (flat), `kodi_utils`, `media_assets/`, and `flow/` (`startup_pass`, `*_steps`, `runner`, `addon_update_watch`) | Runtime repairs of other add-ons and skins moved out of the subtitle add-on (Phase 3): the POV, Umbrella / MDBList / Trakt, Idan Plus, Arctic Fuse 3, NOX and Kodi patchers, the repair-state audit (`patcher_health`) and the startup-repair pass. Not the source-hook engine: that stays in `patches/`. Its settings, state files and log prefix are the Wizard's (`settings.xml`, `addon_data/`); it reads only `use_builtin_engine` and `pov_fast_navigation` from the subtitle add-on (`kodi_utils.subs_get_*`). |
 | `tonight/`       | `ui`, `entrypoints`, `hub`, `engine`, `catalog`, `providers`, `history`, `storage`, `taste`, `discovery`, `experience` | The "Tonight" home tile: the one-time favourites shortcut (`entrypoints.ensure`, called by `fresh_install`, `profile_home` and the repair runner) and the picker window (`script.moransubs.tonight.xml`, `resources/media/tonight.png`), served by `Router.dispatch` `mode=tonight`; its state lives under the Wizard's `addon_data/tonight/`. |
@@ -1437,7 +1467,7 @@ Rules for this layout:
 |------------------------------------------------------------------|---------------|-------------------------------------------------------------------|
 | `plugin.program.kodipovilwizard`                                 | plugin        | Provisioning / self‑heal engine + Profiles                        |
 | `repository.povil`                                               | repository    | OUR index (one `<dir>`)                                           |
-| `repository.povil.upstream`                                      | repository    | The third-party indexes (POV, Idan Plus, Umbrella, CocoScrapers, Otaku, jurialmunkey, and Account Manager through our filtered copy of Zaxxon709's) |
+| `repository.povil.upstream`                                      | repository    | The third-party indexes (POV, Idan Plus, Umbrella, CocoScrapers, Otaku, jurialmunkey) |
 | `plugin.program.orderfavourites-hebrew`                          | plugin        | Favourites generator + global icon/media installer                |
 | `service.subtitles.kodipovilai`                                  | subtitle      | AI Hebrew subtitles                                               |
 | `script.fentastic.helper`                                        | module        | FENtastic skin helper                                             |
@@ -1449,7 +1479,7 @@ Rules for this layout:
 
 **Content add-ons (NOT in this repository — Kodi installs them from `repository.povil.upstream` or Kodi's official repository):**
 `plugin.video.pov`, `plugin.video.idanplus`, `plugin.video.youtube`, `resource.language.he_il`
-plus `script.module.acctmgr` / `script.module.acctvwr` (Zaxxon709's zips, offered through our filtered index), and
+and
 `plugin.video.otaku` / `plugin.video.umbrella` only when the user installs them from the optional add-ons screen.
 
 ---

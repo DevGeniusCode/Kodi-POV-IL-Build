@@ -6,7 +6,7 @@ item is done, delete its section and name it in the `history` of `MAINTENANCE_ST
 
 | Item | Subject | Urgency | Waits for |
 |---|---|---|---|
-| #20 | Account Manager is gone from its server; a fresh install still requires it | **urgent** | the owner's choice of a replacement |
+| #20 | Account Hub replaces Account Manager: implemented, not yet run in Kodi | **before the push** | the live Kodi check |
 | #9 | The viewer's own subtitle delay is never read, and its sign is inverted | medium | a sign test in Kodi |
 | N1 | POV saved lists and the widget budget do nothing inside POV | medium | a fix session |
 | P2 | MDBList pagination can keep a partial list | low | a fix session |
@@ -14,29 +14,19 @@ item is done, delete its section and name it in the `history` of `MAINTENANCE_ST
 | P4 | Obsolete values in the baked POV settings | low | the next `userdata/` change |
 | #17 | Old settings copies: what is left after the 0.3.117 fix | low | a Kodi test |
 | S1 | FENtastic: media flags whose visibility is a text label | low | a look at the screen |
+| U1 | `check_upstreams.py`: a jurialmunkey checksum address answers 404 | low | the owner's choice |
 
 ---
 
-## #20 Account Manager is gone from its server (URGENT)
+## #20 Account Hub instead of Account Manager (implemented, awaiting the live check)
 
-**Owner's decision (2026-12-22):** leave the code as it is for now, while looking for a replacement: one tool that connects debrid and tracking
-accounts across add-ons.
-
-- **State (checked 2026-12-22):** the live index `https://raw.githubusercontent.com/Zaxxon709/zaxxon/main/zips/addons.xml` answers 200 and no longer
-  lists `script.module.acctmgr` or `script.module.acctvwr` (removed 24 Nov 2026). Our published index still offers acctmgr 1.2.1a and acctvwr 1.1.6a;
-  both zip addresses return 404. `gen_repo.py` keeps offering them because it falls back to its last published copy ("filtered upstream index
-  zaxxon709: cache").
-- **Effect (read from the code, no install was run):** `script.module.acctmgr` is in `CORE_PROVISION_IDS` (`W/provisioning/provisioner.py`), which
-  `W/fresh_install.py` and `required_ids()` use. A fresh install should wait for it, retry 3 times and end as incomplete, without the
-  `kodipovil.provisioned` marker. Devices that already have the add-on are not affected.
-- **Where it is wired in:** `W/provisioning/provisioner.py`, `W/fresh_install.py`, `W/accounts_auth/acctmgr.py`, `W/common/{config,router}.py`,
-  `W/gui/{menu,main_menu}.py`, `W/install.py`, `W/save.py`, `W/host_repairs/addon_settings_integrity.py`, `W/host_repairs/flow/umbrella_steps.py`,
-  `W/profiles/{build_profiles,profile_connections}.py`, the patches `pov_myservices`, `pov_visibility_mgr`, `pov_list_snapshot`,
-  `.github/scripts/gen_repo.py` (`FILTERED_UPSTREAMS`), `.github/scripts/check_upstreams.py` (`REQUIRED`) and the 7th `<dir>` of
-  `repository.povil.upstream/addon.xml`.
-- **Smallest hotfix if a replacement takes long:** take it out of the required list, so a fresh install can finish, and hide its menu entries when it
-  is not installed. Upstream's answer (shipping the zips itself) breaks our "no third-party code" rule.
-- **Test:** one real fresh install.
+- **Done (2026-12-23):** Account Manager was removed from its server on 24 Nov 2026, so it is no longer required, offered or called. The Wizard's own
+  Account Hub (`W/accounts_auth/`, README section 3.C) connects the services for POV and Umbrella: a TV window that needs only the remote, and a phone
+  page on the local network. Wizard 0.5.18, subtitles 0.3.118, skin.fentastic 1.0.44, config 2.0.23, repository.povil 1.0.3, repository.povil.upstream 1.0.1.
+- **Checked offline:** `test_accounts.py`, `check_accounts_schema.py --local`, the phone page in a desktop browser. **Nothing was run in Kodi.**
+- **Before the push, in Kodi:** a fresh install; a login with the remote; a login from a phone (Android and iPhone); Real-Debrid in POV and in Umbrella;
+  Trakt + MDBList; a child profile (parent's code, taking the main profile's debrid services); Gemini. Then delete this section and name #20 in the
+  `history` of `MAINTENANCE_STATE.json`.
 
 ## #9 The viewer's subtitle delay (Kodi 21)
 
@@ -99,3 +89,9 @@ accounts across add-ons.
 - `Includes_VideoOsd3.xml` and `Includes_VideoOsd4.xml` give media flags a visibility such as `VideoPlayer.VideoCodec` or `Player.Process(VideoFPS)`: a text
   label, which Kodi most likely reads as "no", so these flags would not show. The intended form is `!String.IsEmpty(...)`.
 - Not changed in 1.0.43, because the row would then appear in the "pretty" and simple players and its layout has to be seen on a screen first.
+
+## U1 A jurialmunkey checksum answers 404 (unrelated to the Hub)
+
+- `check_upstreams.py` reports a 404 for the Kodi 20 checksum of the jurialmunkey `<dir>` in `repository.povil.upstream`. It predates the Hub. Kodi 21 does
+  not read a `<dir>` limited to version 20, so viewers are not affected.
+- **Fix:** drop that `<dir>`, or let the check skip version ranges below Kodi 21.

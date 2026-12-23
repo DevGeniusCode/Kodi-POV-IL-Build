@@ -100,7 +100,7 @@ since; Track 2 when the commit count is 0.
 | `L/host_repairs/pov_language_invoker_guard.py` | POV | `<reuselanguageinvoker>` in `addon.xml` + the setting | script checks the tag only |
 | `L/host_repairs/umbrella_tmdb_apikey_patcher.py` | Umbrella | `indexers/tmdb.py` (has `revert()`) | script |
 | `L/host_repairs/umbrella_list_order_patcher.py` | Umbrella | `menus/movies.py`, `menus/tvshows.py`, `modules/favourites.py` | script |
-| `L/host_repairs/umbrella_hebrew_ui_patcher.py`, `legacy_lang_mirror.py` | Umbrella (the mirror also Account Manager) | adds language files | script |
+| `L/host_repairs/umbrella_hebrew_ui_patcher.py`, `legacy_lang_mirror.py` | Umbrella | adds language files | script |
 | `L/host_repairs/af3_dialog_subtitles_patcher.py` | AF3 | `1080i/Dialog_DialogSubtitles.xml` | script |
 | `L/host_repairs/af3_search_pov_patcher.py` | AF3 | `shortcuts/skinvariables-multisearch-paths.json` | script |
 | `L/host_repairs/af3_home_patcher.py` | AF3 | font and Hebrew strings; home nodes in `addon_data/script.skinvariables/nodes/` | font and strings by script; nodes in Kodi |
@@ -322,6 +322,8 @@ range that was read (`BASE..HEAD`), and the areas that were **not** read.
 ```powershell
 python .github/scripts/check_favourites.py
 python .github/scripts/check_subs_contract.py 2>&1 | Select-Object -Last 40
+python .github/scripts/accounts_tests/test_accounts.py 2>&1 | Select-Object -Last 20
+python .github/scripts/check_accounts_schema.py --local 2>&1 | Select-Object -Last 20
 python .github/scripts/gen_repo.py --out site --base-url https://devgeniuscode.github.io/Kodi-POV-IL-Build 2>&1 | Select-Object -Last 40
 python plugin.program.kodipovilwizard/resources/libs/patches/patches_config.py plugin.program.kodipovilwizard/resources/libs/patches | Select-Object -Last 20
 ```
@@ -384,6 +386,7 @@ Take the rows that match what changed, and add the exact screen of every feature
 | continue watching / widgets | the home rows fill; "הסר מהמשך צפייה" hides and restores a show; pages after the first load |
 | MDBList / Trakt patches | personal lists beyond one page, collection, watchlist, reconnect after an expired token |
 | `parental_control` | a child profile: a blocked title does not open from search, a widget, the context menu or Idan Plus; an adult profile is unaffected |
+| Account Hub, POV or Umbrella account settings | one login with the remote and one from the phone, Real-Debrid in both add-ons, disconnect, the parent's code in a child profile |
 | Umbrella | Hebrew menus, a search with Hebrew text, newest-first personal lists; toggle one patch in the Patch Manager |
 | Idan Plus | live channels, VOD, one Kan and one Keshet programme |
 | AF3 | Hebrew font, home rows, the four search rows, the subtitle dialog header, the profile picker |

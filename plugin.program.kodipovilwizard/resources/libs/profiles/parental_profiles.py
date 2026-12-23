@@ -1,6 +1,10 @@
-"""Master-only setup and explicit per-title exceptions for children's profiles."""
+"""Master-only setup and explicit per-title exceptions for children's profiles, and the question for the parent's code
+(confirm_parent) that opens the accounts inside one."""
+import hashlib
+import hmac
 import json
 import os
+import re
 import tempfile
 import xml.etree.ElementTree as ET
 from urllib.parse import urlencode
@@ -59,6 +63,58 @@ def prerequisites(master, target, children):
            (p['id'] != target['id'] and guard.profile_key(master, profile_store.profile_path(master, p)) not in children)):
         return False
     return target['locksettings'] == 1 and target['lockfiles'] and target['lockaddonmanager']
+
+
+# Kodi's lock modes. A gamepad code (2) is a series of button presses: an add-on has no prompt for it.
+LOCK_NUMERIC, LOCK_TEXT = 1, 3
+CODE_OK, CODE_WRONG, CODE_CANCELLED, CODE_UNAVAILABLE = 'ok', 'wrong', 'cancelled', 'unavailable'
+
+
+def master_lock(master):
+    """(mode, MD5 of the code) of Kodi's master lock, the code every parent sets before a child profile can exist.
+    (0, '') when there is none, or none an add-on can check. Kodi keeps the digest only, never the code."""
+    try:
+        for row in ET.parse(os.path.join(master, 'profiles.xml')).getroot().findall('profile'):
+            if row.findtext('id') == '0':
+                mode, digest = int(row.findtext('lockmode', '0')), (row.findtext('lockcode') or '').strip().lower()
+                if mode in (LOCK_NUMERIC, LOCK_TEXT) and re.match(r'^[0-9a-f]{32}$', digest):
+                    return mode, digest
+                break
+    except (OSError, ValueError, ET.ParseError):
+        pass
+    return 0, ''
+
+
+def code_matches(digest, typed):
+    return bool(digest and typed) and hmac.compare_digest(hashlib.md5(typed.encode('utf-8')).hexdigest(), digest)
+
+
+def ask_code(master, heading):
+    """Ask for the master code, one try. CODE_*; the code is neither kept nor logged."""
+    mode, digest = master_lock(master)
+    if not digest:
+        return CODE_UNAVAILABLE
+    if mode == LOCK_NUMERIC:
+        typed = xbmcgui.Dialog().numeric(0, heading, '', True)
+    else:
+        typed = xbmcgui.Dialog().input(heading, type=xbmcgui.INPUT_ALPHANUM, option=xbmcgui.ALPHANUM_HIDE_INPUT)
+    if not typed:
+        return CODE_CANCELLED
+    return CODE_OK if code_matches(digest, typed) else CODE_WRONG
+
+
+def confirm_parent(title):
+    """Inside a child profile: True once the parent's code was typed. Anything else is refused, with the reason on screen."""
+    import xbmcvfs
+    answer = ask_code(xbmcvfs.translatePath('special://masterprofile/'), 'קוד ההורים (הקוד הראשי של Kodi)')
+    if answer == CODE_OK:
+        return True
+    xbmcgui.Dialog().ok(title, {
+        CODE_WRONG: 'הקוד שגוי. החשבונות נשארים נעולים בפרופיל הילדים.',
+        CODE_CANCELLED: 'לא הוקלד קוד. החשבונות נשארים נעולים בפרופיל הילדים.',
+        CODE_UNAVAILABLE: 'אי אפשר לבדוק כאן את קוד ההורים. הגדר במשתמש הראשי קוד ראשי של ספרות או טקסט, או חבר משם את החשבונות.',
+    }[answer])
+    return False
 
 
 def set_child(master, target, age):

@@ -1,3 +1,6 @@
+1.0.44
+- Quick Settings: "connect accounts" opens the Wizard's Account Hub (it opened Account Manager, which no longer exists).
+
 1.0.43
 - Jump lists of the Netflix and "pretty" player styles: "1 דקה" jumps 1 minute (was 2), "60 דקות" 60 (was 80), "80 דקות" 80 (did nothing: sseek is not a Kodi command). "הרצה" in the rewind list rewinds (it ran forward).
 - "שנה נגן" in the player menu and Quick Settings goes through all four styles; it never reached the fourth and stood still on it.

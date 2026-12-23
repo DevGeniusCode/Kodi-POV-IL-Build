@@ -101,7 +101,7 @@ Subtitle add-on `resources/lib/`: `core/`, `fetching/`, `scoring_matching/`, `sy
   A stop that finds a service inside a GUI call wedges Kodi; a new GUI-polling service checks the file too.
 - **Repositories:** `repository.povil` keeps ONE `<dir>` (ours, `verify="sha256"`); every third-party `<dir>` lives in
   `repository.povil.upstream` with no `verify=`. Never add an upstream index that carries an id of ours (Kodi installs the highest version;
-  use `FILTERED_UPSTREAMS` in `gen_repo.py`, as for Account Manager). A new third-party add-on = a `<dir>` there + `check_upstreams.REQUIRED`.
+  use `FILTERED_UPSTREAMS` in `gen_repo.py`, empty today). A new third-party add-on = a `<dir>` there + `check_upstreams.REQUIRED`.
   A failing `<dir>` fails the WHOLE repository. Versions only go up and stay purely numeric. The Wizard never extracts an add-on zip itself
   (only `repo_bootstrap.py`, for the two repositories, after a sha256 check) and never `<import>`s `repository.povil`.
 - **Config pack:** the baked `favourites.xml` is generated from `favourites_config.json` (`check_favourites.py --write`). Kodi 21's video
@@ -116,6 +116,14 @@ Subtitle add-on `resources/lib/`: `core/`, `fetching/`, `scoring_matching/`, `sy
   `optional.OPTIONAL_ADDONS`, an install module, a gated tile.
 - **Home routes come before the child gate:** `Router.dispatch` answers the Onyx modes, `tonight`, `search_provider`,
   `debrid_notice_settings` BEFORE `profile_hooks.deny_in_child_profile`; never move them below it or into `profiles/hooks._CHILD_ALLOWED`.
+- **Account Hub** (`accounts_auth/`, `mode=account_hub`): `hub.open_hub` -> `hub_window` (`AccountHub.xml`) + `phone_server` / `phone_ui` (LAN page,
+  ports 8775-8795, never Gemini's 8765-8769), both on ONE `hub_actions.Actions`. Same thread rule as the chooser: only the loop of
+  `hub_window.open_account_hub` touches the window; server, login and write threads queue data. No token or password in an HTTP answer or a
+  log line. `services.py` is the only list of setting ids; every write goes through `addon_settings_safe`. Real-Debrid is authorized per
+  add-on and per profile (rotating tokens), never copied by itself. Gemini's state comes only from the property `kodipovilai.gemini.configured`;
+  its pairing starts after the Hub closed. POV's own accounts screen stays reachable with `pov_native=1` (without it: a loop back to the Hub).
+- **Account routes ask for the parent's code:** `Router.dispatch` answers `account_hub`, `accounts_sync` and the pinned old names (`acctmgr`,
+  `run_acctmgr`, `install` + `install_acctmgr`) before the child gate, always behind `hooks.deny_accounts()`; a code that cannot be checked refuses.
 - **Patch registry:** `patch_engine.py` is additive: only `prepend_before` / `append_after`, each block fenced by markers and removable byte
   for byte. No "replace" / "regex" / "scoped anchor" actions. What needs a line replaced stays a runtime patcher in `host_repairs/`
   (marker-gated, `compile()`-checked, atomic): `umbrella_tmdb_apikey` (the only one with `revert()`), `umbrella_list_order`, `af3_dialog_subtitles`,
@@ -131,6 +139,8 @@ Subtitle add-on `resources/lib/`: `core/`, `fetching/`, `scoring_matching/`, `sy
 ```
 python .github/scripts/check_favourites.py
 python .github/scripts/check_subs_contract.py            # --static skips the per-module import pass
+python .github/scripts/accounts_tests/test_accounts.py   # Account Hub, mirrors, parent's code, AccountHub.xml (class names as arguments run a part)
+python .github/scripts/check_accounts_schema.py --local  # the Hub's setting ids and routes against _reference_addons/
 python .github/scripts/gen_repo.py --out site --base-url https://devgeniuscode.github.io/Kodi-POV-IL-Build
 python -m pyflakes <changed .py files>                   # compare with the messages already at HEAD
 ```
@@ -152,7 +162,9 @@ output. Parse every XML you touch.
 6. **Optional add-ons screen:** Umbrella, Otaku, NOX, Onyx, AF3, Estuary install / switch; no `addon_data/` of a skin that is not installed.
 7. **Movies:** "Networks" tiles open provider lists; list-manager context entries hidden for services that are not connected.
 8. **Clean reinstall** (Maintenance): offline = nothing deleted; online restarts into a provisioned build.
-9. **Memory:** POV network lists (animated GIF tiles) on a 2 GB Shield: watch RAM.
+9. **Account Hub:** a login with the remote alone and one from a phone; Real-Debrid in POV and in Umbrella; the Trakt / MDBList question;
+   Gemini opens after the Hub closed; a child profile asks for the parent's code; Back closes it with no thread left behind.
+10. **Memory:** POV network lists (animated GIF tiles) on a 2 GB Shield: watch RAM.
 
 ## Known issues and open notes (reported, not fixed; each needs the owner's go-ahead)
 

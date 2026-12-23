@@ -1,3 +1,11 @@
+0.5.18
+- Account Hub ("מרכז החשבונות"): one screen that connects TorBox, Real-Debrid, AllDebrid, Premiumize, Offcloud, Easynews, Trakt, MDBList and TMDb for POV and Umbrella. It replaces Account Manager, which is gone from its server; a fresh install no longer waits for it.
+- Two ways to use it: with the remote alone (QR code, activation code and countdown on the TV), or from a phone on the same Wi-Fi: scan the QR code and connect everything from a Hebrew page. The page never receives a token or a saved password; its address is random and it closes with the window.
+- Debrid services with a fixed key are copied from POV to Umbrella by themselves. Real-Debrid is connected to each add-on separately, so the two never invalidate each other's token.
+- Trakt and MDBList both connected: the Hub asks once which of them marks films and episodes as watched.
+- Child profile: the Hub opens with the parent's code (the master lock). A secondary profile can take the debrid services of the main profile; Real-Debrid is copied only when chosen explicitly.
+- Settings of other add-ons are written so that saved logins are not lost, and tokens are masked in the Wizard's log. Fixes in the Trakt / MDBList copies between POV and Umbrella.
+
 0.5.17
 - POV keeps the place in a film or episode while it plays (new patch pov_periodic_bookmark): once a minute, on this device only, between 5% and 80%, not while paused. After a crash or a power cut the title is still in "continue watching". Nothing extra is sent to Trakt or MDBList.
 - Send log: tokens, keys, stream links, IP addresses and e-mail addresses are masked before the log is posted (new common/log_privacy.py). The player's own lines, versions and host names stay. The old "user:password@" rule could swallow a whole line; it now matches only a real one.

@@ -3,6 +3,7 @@
 
     ENGINE.start('torbox')      -> a session dict (state 'starting'); the work runs on a thread of its own
     ENGINE.status(session_id)   -> the same dict, updated: show verification_url + user_code, count expires_in down
+    ENGINE.sessions()           -> all of them (the phone page and the TV window show the same logins)
     ENGINE.cancel(session_id), ENGINE.cancel_all()      (the window closed, the server stops)
     save_easynews(user, password), disconnect_service('trakt'), set_watched_source('mdblist')      blocking: not on a GUI thread
 
@@ -172,8 +173,8 @@ def _home():
     return xbmcgui.Window(10000)
 
 
-def _write(addon_id, pairs):
-    """Write settings of POV / Umbrella and check that they stuck."""
+def write_settings(addon_id, pairs):
+    """Write settings of POV / Umbrella and check that they stuck: AuthError('save_failed') when they did not."""
     from resources.libs.host_repairs import addon_settings_safe
     guard = services.UMBRELLA_GUARD_PROPERTY if addon_id == services.UMBRELLA else None
     with _SAVE_LOCK:
@@ -555,6 +556,12 @@ class Engine:
             session = self._sessions.get(session_id)
         return session.public() if session else None
 
+    def sessions(self):
+        """Every session it still remembers, the oldest first (session dicts, as in status())."""
+        with self._lock:
+            sessions = list(self._sessions.values())
+        return [session.public() for session in sessions]
+
     def cancel(self, session_id):
         with self._lock:
             session = self._sessions.get(session_id)
@@ -646,7 +653,7 @@ def _save_login(service_id, addon_id, pairs):
         pairs.append((services.POV_WATCHED[service_id + '_active'], 'true'))
         if not choice:          # the only tracking service: POV's own login does the same
             pairs.append((services.POV_WATCHED['provider'], services.WATCHED_VALUES[service_id][0]))
-    _write(addon_id, pairs)
+    write_settings(addon_id, pairs)
     _mirror(service_id, connected=True)
     if addon_id == services.POV:
         clear_pov_cache(service_id)
@@ -692,12 +699,12 @@ def set_watched_source(source):
     active = [(services.POV_WATCHED[i + '_active'],
                'true' if services.is_connected(services.BY_ID[i], services.POV, pov) else 'false') for i in ('trakt', 'mdblist')]
     try:
-        _write(services.POV, active + [(services.POV_WATCHED['provider'], pov_value)])
+        write_settings(services.POV, active + [(services.POV_WATCHED['provider'], pov_value)])
         out['pov'] = True
         if services.installed(services.UMBRELLA) and services.is_connected(
                 services.BY_ID[source], services.UMBRELLA, services.read_values(services.UMBRELLA) or {}):
             ids = services.UMBRELLA_WATCHED
-            _write(services.UMBRELLA, ((ids['indicators_label'], label), (ids['scrobble_label'], label),
+            write_settings(services.UMBRELLA, ((ids['indicators_label'], label), (ids['scrobble_label'], label),
                                        (ids['scrobble'], number), (ids['indicators'], number)))
             from resources.libs.host_repairs import umbrella_watch_source
             umbrella_watch_source.record_user_choice()
@@ -736,7 +743,7 @@ def disconnect_service(service_id):
             pairs.append((services.POV_WATCHED[service_id + '_active'], 'false'))
             if values.get(services.POV_WATCHED['provider']) == services.WATCHED_VALUES[service_id][0]:
                 pairs.append((services.POV_WATCHED['provider'], services.WATCHED_VALUES['local'][0]))
-        _write(addon_id, pairs)
+        write_settings(addon_id, pairs)
         if service_id == 'mdblist':
             _clear_umbrella_mdblist(values)
         elif service_id != 'realdebrid_umbrella':
@@ -782,7 +789,7 @@ def _clear_umbrella_mdblist(pov_before):
         if not token or umbrella.get('mdblist.token') != token or umbrella.get('mdblist.refresh.token'):
             return
         from resources.libs.host_repairs import umbrella_watch_source
-        _write(services.UMBRELLA, [('mdblist.token', '')] + umbrella_watch_source.back_to_local(
+        write_settings(services.UMBRELLA, [('mdblist.token', '')] + umbrella_watch_source.back_to_local(
             umbrella.get, umbrella_watch_source.MDBLIST))
         umbrella_watch_source.forget()
     except Exception as exc:

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <!--
-  Kodi POV IL repository: OUR add-ons only (Wizard, skins, subtitles, favourites, helpers, Account Manager).
+  Kodi POV IL repository: OUR add-ons only (Wizard, skins, subtitles, favourites, helpers).
 
   Deliberately a single <dir>. Kodi fails the WHOLE update of a repository add-on when any one of its <dir> blocks fails
   (xbmc/addons/Repository.cpp), so everything we do not control lives in repository.povil.upstream: a dead upstream server can
@@ -18,7 +18,7 @@
   at first start (provisioning/repo_bootstrap.py); a user who installed only this repository finds it listed in
   "Install from repository" -> "Kodi POV IL Repository" -> "Add-on repository".
 -->
-<addon id="repository.povil" name="Kodi POV IL Repository" version="1.0.2" provider-name="DevGeniusCode">
+<addon id="repository.povil" name="Kodi POV IL Repository" version="1.0.3" provider-name="DevGeniusCode">
     <extension point="xbmc.addon.repository" name="Kodi POV IL Repository">
         <dir>
             <info compressed="false">https://devgeniuscode.github.io/Kodi-POV-IL-Build/repo/addons.xml</info>
@@ -30,8 +30,8 @@
     <extension point="xbmc.addon.metadata">
         <summary lang="en_GB">Kodi POV IL repository</summary>
         <summary lang="he_IL">מאגר Kodi POV IL</summary>
-        <description lang="en_GB">Updates the Kodi POV IL Wizard, skins, subtitles and Account Manager.</description>
-        <description lang="he_IL">מעדכן את אשף Kodi POV IL, הסקינים, הכתוביות ומנהל החשבונות.</description>
+        <description lang="en_GB">Updates the Kodi POV IL Wizard, skins and subtitles.</description>
+        <description lang="he_IL">מעדכן את אשף Kodi POV IL, הסקינים והכתוביות.</description>
         <platform>all</platform>
         <assets>
             <icon>icon.jpg</icon>
