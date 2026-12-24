@@ -120,7 +120,7 @@
                     </control>
                 </focusedlayout>
 				<!-- <include>skinshortcuts-group-quicknav</include> -->
-           				<content>plugin://plugin.video.idanplus/?iconimage=icon.png&amp;mode=3&amp;module&amp;moredata&amp;name=%5bB%5d%d7%a8%d7%93%d7%99%d7%95%5b%2fB%5d&amp;url&quot</content>
+           				<content>plugin://plugin.video.idanplus/?iconimage=icon.png&amp;mode=3&amp;module&amp;moredata&amp;name=%5bB%5d%d7%a8%d7%93%d7%99%d7%95%5b%2fB%5d&amp;url&amp;quot</content>
             </control>
         </control>
     </controls>

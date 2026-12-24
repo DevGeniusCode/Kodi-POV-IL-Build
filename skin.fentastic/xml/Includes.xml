@@ -2422,10 +2422,10 @@
 	<!-- ##################### -->
 
 	<include name="ReplaceSourcePlayer">
-	<onload>SetProperty(PovAutoPlayerMovie,RunPlugIn($VAR[OsdReplaceSourceStartPoint]&mediatype=movie&tmdb_id=$VAR[_Fix_TMDB_ID]&autoplay=true),home)</onload>
-	<onload>SetProperty(PovNoAutoPlayerMovie,RunPlugIn($VAR[OsdReplaceSourceStartPoint]&mediatype=movie&tmdb_id=$VAR[_Fix_TMDB_ID]&autoplay=false),home)</onload>
-	<onload>SetProperty(PovAutoPlayerEpisode,RunPlugin($VAR[OsdReplaceSourceStartPoint]&mediatype=episode&tmdb_id=$VAR[_Fix_TMDB_ID]&season=$INFO[VideoPlayer.Season]&episode=$INFO[VideoPlayer.Episode]&query=$INFO[VideoPlayer.Title]&autoplay=true),home)</onload>
-	<onload>SetProperty(PovNoAutoPlayerEpisode,RunPlugin($VAR[OsdReplaceSourceStartPoint]&mediatype=episode&tmdb_id=$VAR[_Fix_TMDB_ID]&season=$INFO[VideoPlayer.Season]&episode=$INFO[VideoPlayer.Episode]&query=$INFO[VideoPlayer.TvShowTite]&autoplay=false),home)</onload>
+	<onload>SetProperty(PovAutoPlayerMovie,RunPlugIn($VAR[OsdReplaceSourceStartPoint]&amp;mediatype=movie&amp;tmdb_id=$VAR[_Fix_TMDB_ID]&amp;autoplay=true),home)</onload>
+	<onload>SetProperty(PovNoAutoPlayerMovie,RunPlugIn($VAR[OsdReplaceSourceStartPoint]&amp;mediatype=movie&amp;tmdb_id=$VAR[_Fix_TMDB_ID]&amp;autoplay=false),home)</onload>
+	<onload>SetProperty(PovAutoPlayerEpisode,RunPlugin($VAR[OsdReplaceSourceStartPoint]&amp;mediatype=episode&amp;tmdb_id=$VAR[_Fix_TMDB_ID]&amp;season=$INFO[VideoPlayer.Season]&amp;episode=$INFO[VideoPlayer.Episode]&amp;query=$INFO[VideoPlayer.Title]&amp;autoplay=true),home)</onload>
+	<onload>SetProperty(PovNoAutoPlayerEpisode,RunPlugin($VAR[OsdReplaceSourceStartPoint]&amp;mediatype=episode&amp;tmdb_id=$VAR[_Fix_TMDB_ID]&amp;season=$INFO[VideoPlayer.Season]&amp;episode=$INFO[VideoPlayer.Episode]&amp;query=$INFO[VideoPlayer.TvShowTite]&amp;autoplay=false),home)</onload>
 	</include>
 
 	<include name="BaseMainMenu">

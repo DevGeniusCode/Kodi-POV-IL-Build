@@ -316,8 +316,8 @@
 	     with none, and POV failed on tmdb_id= with a script error; so its season
 	     comes from Idan Plus's saved season (the Wizard reads it; ep= keeps one
 	     episode's list from serving the next). -->
-	<value condition="$EXP[__episode_OSD] + !String.IsEmpty(VideoPlayer.UniqueID(tmdb))">$VAR[PovStartPoint_OSD]build_episode_list&season=$VAR[OsdSeasonInfo]&tmdb_id=$VAR[__FixTmdbOsd__]</value>
-	<value condition="$EXP[__episode_OSD] + $EXP[__CheckIdanplus_OSD]">plugin://plugin.program.kodipovilwizard/?mode=player_season_episodes&ep=$ESCINFO[VideoPlayer.TVShowTitle]$ESCINFO[VideoPlayer.Title]</value>
+	<value condition="$EXP[__episode_OSD] + !String.IsEmpty(VideoPlayer.UniqueID(tmdb))">$VAR[PovStartPoint_OSD]build_episode_list&amp;season=$VAR[OsdSeasonInfo]&amp;tmdb_id=$VAR[__FixTmdbOsd__]</value>
+	<value condition="$EXP[__episode_OSD] + $EXP[__CheckIdanplus_OSD]">plugin://plugin.program.kodipovilwizard/?mode=player_season_episodes&amp;ep=$ESCINFO[VideoPlayer.TVShowTitle]$ESCINFO[VideoPlayer.Title]</value>
 	</variable>
 
 	<variable name="middlelabelInfo_Next_OSD_Var">
@@ -506,8 +506,8 @@
 	</variable>
 
 	<variable name="FixIdanPlusContent__OSD">
-	<value condition="$EXP[__Movies_OSD] + !$EXP[__CheckIdanplus_OSD]">plugin://plugin.video.pov/?action=trakt_watchlist&mode=build_movie_list&name=Movies</value>
-	<value condition="$EXP[__episode_OSD] + !$EXP[__CheckIdanplus_OSD]">plugin://plugin.video.pov/?mode=build_my_calendar&name=TraktCalendar</value>
+	<value condition="$EXP[__Movies_OSD] + !$EXP[__CheckIdanplus_OSD]">plugin://plugin.video.pov/?action=trakt_watchlist&amp;mode=build_movie_list&amp;name=Movies</value>
+	<value condition="$EXP[__episode_OSD] + !$EXP[__CheckIdanplus_OSD]">plugin://plugin.video.pov/?mode=build_my_calendar&amp;name=TraktCalendar</value>
 	<value condition="$EXP[__CheckIdanplus_OSD]">plugin://plugin.video.idanplus/?iconimage=C%253A%255CUsers%255CNetag%255CAppData%255CRoaming%255CKodi%255Caddons%255Cplugin.video.idanplus%255Cicon.png&amp;mode=1&amp;module&amp;moredata&amp;name=%5bB%5d%d7%98%d7%9c%d7%95%d7%99%d7%96%d7%99%d7%94%5b%2fB%5d&amp;url</value>
 	</variable>
 
@@ -1630,7 +1630,7 @@
 	</variable>
 
 	<variable name="AutoPlaySetToTrue">
-		<value>&autoplay=true</value>
+		<value>&amp;autoplay=true</value>
 	</variable>
 
 	<!-- KODI-RD-IL ADDITION -->
@@ -1687,7 +1687,7 @@
 
 
 	<variable name="AutoPlaySetToFalse">
-		<value>&autoplay=false</value>
+		<value>&amp;autoplay=false</value>
 	</variable>
 
 	<!-- Seasons Label -->
