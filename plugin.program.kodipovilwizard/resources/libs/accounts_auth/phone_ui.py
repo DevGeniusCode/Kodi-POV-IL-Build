@@ -246,6 +246,9 @@ function card(s) {
   if (data.umbrella_installed && s.umbrella) {
     node.appendChild(el('p', s.umbrella === 'synced' ? 'good' : 'muted', mixed(s.umbrella_label)));
   }
+  if (on && s.fentastic) {
+    node.appendChild(el('p', s.fentastic === 'off' ? 'muted' : 'good', mixed(s.fentastic_label)));
+  }
   if (s.id === 'realdebrid' && data.umbrella_installed) {
     node.appendChild(el('p', 'muted', [{ltr: 'POV'}, ' ו-', {ltr: 'Umbrella'}, ' מתחברים לאותו חשבון ', {ltr: 'Real-Debrid'},
       ', כל אחד באישור נפרד. כך הם לא מנתקים זה את זה.']));

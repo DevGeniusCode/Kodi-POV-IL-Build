@@ -14,7 +14,7 @@ item is done, delete its section and name it in the `history` of `MAINTENANCE_ST
 | P4 | Obsolete values in the baked POV settings | low | the next `userdata/` change |
 | #17 | Old settings copies: what is left after the 0.3.117 fix | low | a Kodi test |
 | S1 | FENtastic: media flags whose visibility is a text label | low | a look at the screen |
-| U1 | `check_upstreams.py`: a jurialmunkey checksum address answers 404 | low | the owner's choice |
+| U1 | Upstream indexes: a jurialmunkey checksum answers 404; AF3 3.8.8 needs a TMDbHelper no index offers | medium | the owner's choice |
 
 ---
 
@@ -95,3 +95,8 @@ item is done, delete its section and name it in the `history` of `MAINTENANCE_ST
 - `check_upstreams.py` reports a 404 for the Kodi 20 checksum of the jurialmunkey `<dir>` in `repository.povil.upstream`. It predates the Hub. Kodi 21 does
   not read a `<dir>` limited to version 20, so viewers are not affected.
 - **Fix:** drop that `<dir>`, or let the check skip version ranges below Kodi 21.
+- **Separate from the 404: AF3's TMDbHelper.** AF3 (`skin.arctic.fuse.3`) 3.8.8 imports `plugin.video.themoviedb.helper` 6.22.2 or newer. Of the
+  indexes checked on 2026-12-24, Kodi's official Omega one offers 5.4.16 and jurialmunkey's Omega one does not list it (newer versions were seen only
+  on GitHub). A fresh AF3 install may therefore fail on the dependency; an installed one keeps its TMDbHelper. `check_upstreams.py` does not watch it.
+- **Next step:** try a fresh AF3 install in Kodi; if it fails, find the index that serves TMDbHelper 6.22.x, add its `<dir>` to
+  `repository.povil.upstream` and TMDbHelper to `check_upstreams.REQUIRED`.

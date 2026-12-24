@@ -55,6 +55,8 @@ _RULES = tuple((re.compile(pattern, flags), new) for pattern, flags, new in (
     # tb.token=value and tb.token: value, quoted or not
     (r'(?<![\w.])((?:%s)\s*[=:]\s*)(["\'])(?:\\.|(?!\2)[^\\])+' % _SETTINGS, re.I, r'\1\2' + HIDDEN),
     (r'(?<![\w.])((?:%s)[ \t]*[=:][ \t]*)(?!%s)[^\s"\'<>&]+' % (_SETTINGS, HIDDEN), re.I, r'\1' + HIDDEN),
+    # the viewer's own MDBList key on its way to the skin; the Wizard's marker is no key and stays readable
+    (r'(\bSkin\.SetString\(\s*["\']?mdblist_api_key["\']?\s*,\s*)(?!pov_mdblist\s*\))[^)\r\n]+', re.I, r'\1' + HIDDEN),
     # user:password@host
     (r'(://)[^/\s:@"\'<>]+:[^/\s@"\'<>]+@', 0, r'\1' + HIDDEN + '@'),
     (r'<(user|pass)>.+?</\1>', re.I, r'<\1>' + HIDDEN + r'</\1>'),

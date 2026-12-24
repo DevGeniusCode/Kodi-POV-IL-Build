@@ -163,7 +163,7 @@ the master). Everything the engine keeps per profile — the `kodipovil.provisio
   prune and no zip in git history.
 - `upstream-health.yml` — daily (and on changes to `repository.povil.upstream/`): `check_upstreams.py` fetches every
   third-party index the upstream repository lists, and `check_accounts_schema.py` compares the setting ids and routes the Account Hub uses with
-  the current POV and Umbrella. A second job runs the Hub's offline tests (`accounts_tests/test_accounts.py`). Changes to the Hub, the
+  the current POV and Umbrella. A second job runs the offline tests (`accounts_tests/`). Changes to the Hub, the
   profiles, the host repairs or the patches start it too.
 
 **One-time setup:** repository Settings → Pages → Source = **GitHub Actions**; Settings → Environments → `github-pages` must
@@ -368,6 +368,7 @@ and has two faces on one engine:
 | `services.py` | The registry: every service with its setting ids in POV and Umbrella, and `inspect_all()` (state without values) |
 | `auth_flows.py` | The logins (`ENGINE`: device code / PIN / approval page), Easynews, `disconnect_service`, `set_watched_source` |
 | `static_mirror.py`, `mirror_state.py` | Copy fixed keys from POV to Umbrella; what was copied is remembered as a fingerprint |
+| `fentastic_ratings.py` | FENtastic's ratings use POV's MDBList login: keeps the marker `pov_mdblist` in the skin string `mdblist_api_key` (no token is copied, a manual key is never touched) |
 | `hub_actions.py` | What both screens call: logins, one settings write at a time off the screen's thread, results as plain data |
 | `hub_window.py`, `phone_server.py`, `phone_ui.py`, `qr_helper.py` | The two screens and the local QR images |
 | `hub.py` | `open_hub()` and "sync to Umbrella now"; POV's own accounts screen is the fallback when the window cannot open |
@@ -1383,6 +1384,7 @@ reintroduce them or references to them**:
 │       ├── check_upstreams.py               # health + collision check of repository.povil.upstream
 │       ├── check_accounts_schema.py         # the Account Hub's setting ids and routes against the current POV / Umbrella (--local: _reference_addons/)
 │       ├── accounts_tests/test_accounts.py  # offline tests of the Account Hub (stdlib unittest, no Kodi)
+│       ├── accounts_tests/test_fentastic_ratings.py  # offline tests of the FENtastic helper's ratings
 │       ├── check_favourites.py              # CI: userdata/favourites.xml must match favourites_config.json
 │       ├── format_fentastic_settings.py     # sorts / categorizes skin.fentastic settings.xml (same module as RunScript mode=sort_settings)
 │       └── ...
@@ -1429,7 +1431,7 @@ one or two files. Every new folder lives inside `plugin.program.kodipovilwizard/
 | `build/`         | `wizard_actions`                                                                           | The `Wizard` class: fresh / normal install, GUI fix, theme, quick update, restart, force-close                                                                                                |
 | `skins/`         | `skin_catalog`, `skin_manager`, `skin_packs`, `switcher`, `af3_tools`, `favourites_sync`, `skin_settings`, `fentastic_manager`, `onyx_home/` (`favourites_row`, `pvr_row`, `hero_details`), `search_provider_picker` | The skin catalog (default skin, on-demand rule, seeding guard), the Skin Manager menu (browse / install / switch), on-demand skins (Estuary / NOX / Onyx / AF3) and their auto-update, the Switch Skin flow, the AF3 tools menu, the favourites rewrite on a switch; `skin_settings`: the `lookandfeel.*` JSON-RPC helpers (`switch_to_skin`, `skin_to_default`, `look_and_feel_data`); `fentastic_manager`: FENtastic helper data / skin XMLs kept across a wipe and the home-widget layout a quick update leaves alone; `onyx_home/`: the Onyx home's favourites / live TV rows and its hero details. |
 | `addons/`        | `umbrella`, `debrid_notice`                                                                                 | Add-on install / management (today Umbrella + CocoScrapers, from their official repositories); the home for all add-on management (POV, Umbrella, Idan Plus, a future POV/Umbrella selector)                                     |
-| `accounts_auth/` | `services`, `auth_flows`, `static_mirror`, `mirror_state`, `qr_helper`, `hub_actions`, `hub_window`, `phone_server`, `phone_ui`, `hub` | The Account Hub: logins of POV and Umbrella on the TV and from a phone (§3.C) |
+| `accounts_auth/` | `services`, `auth_flows`, `static_mirror`, `mirror_state`, `fentastic_ratings`, `qr_helper`, `hub_actions`, `hub_window`, `phone_server`, `phone_ui`, `hub` | The Account Hub: logins of POV and Umbrella on the TV and from a phone (§3.C) |
 | `system/`        | `kodi_version`, `speedtest`, `playlist_timeout`                                                                | The official-Kodi release check (Android / Windows) and the network speed tests                                                                                                               |
 | `host_repairs/`  | 20 patcher / repair modules (flat), `kodi_utils`, `media_assets/`, and `flow/` (`startup_pass`, `*_steps`, `runner`, `addon_update_watch`) | Runtime repairs of other add-ons and skins moved out of the subtitle add-on (Phase 3): the POV, Umbrella / MDBList / Trakt, Idan Plus, Arctic Fuse 3, NOX and Kodi patchers, the repair-state audit (`patcher_health`) and the startup-repair pass. Not the source-hook engine: that stays in `patches/`. Its settings, state files and log prefix are the Wizard's (`settings.xml`, `addon_data/`); it reads only `use_builtin_engine` and `pov_fast_navigation` from the subtitle add-on (`kodi_utils.subs_get_*`). |
 | `tonight/`       | `ui`, `entrypoints`, `hub`, `engine`, `catalog`, `providers`, `history`, `storage`, `taste`, `discovery`, `experience` | The "Tonight" home tile: the one-time favourites shortcut (`entrypoints.ensure`, called by `fresh_install`, `profile_home` and the repair runner) and the picker window (`script.moransubs.tonight.xml`, `resources/media/tonight.png`), served by `Router.dispatch` `mode=tonight`; its state lives under the Wizard's `addon_data/tonight/`. |

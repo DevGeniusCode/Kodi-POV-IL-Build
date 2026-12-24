@@ -439,7 +439,7 @@
 				<!-- RATINGS -->
 				<control type="button" id="6480">
 					<label>הזנת מפתח API של MDbList</label>
-					<label2>$INFO[Skin.String(mdblist_api_key)]</label2>
+					<label2>$VAR[MDbListKeyStatusVar]</label2>
 					<include>DefaultSettingButton</include>
 					<onclick>RunScript(script.fentastic.helper, mode=set_api_key)</onclick>
 				</control>
@@ -492,13 +492,6 @@
 					<selected>!Skin.HasSetting(Disable.IMDbRating)</selected>
 					<visible>!String.IsEmpty(Skin.String(mdblist_api_key))</visible>
 				</control>
-				<control type="radiobutton" id="64808">
-					<label>    - IMDb (Popular)</label>
-					<include>DefaultSettingButton</include>
-					<onclick>Skin.ToggleSetting(Disable.IMDbPopularRating)</onclick>
-					<selected>!Skin.HasSetting(Disable.IMDbPopularRating)</selected>
-					<visible>!String.IsEmpty(Skin.String(mdblist_api_key))</visible>
-				</control>
 				<control type="radiobutton" id="64809">
 					<label>    - TMDb</label>
 					<include>DefaultSettingButton</include>
@@ -510,7 +503,8 @@
 					<label>מחיקת מפתח ה-API של MDbList</label>
 					<include>DefaultSettingButton</include>
 					<onclick>Skin.SetString(mdblist_api_key,)</onclick>
-					<visible>!String.IsEmpty(Skin.String(mdblist_api_key))</visible>
+					<!-- a key of the viewer's own; the login of POV is disconnected in the Account Hub -->
+					<visible>!String.IsEmpty(Skin.String(mdblist_api_key)) + !String.IsEqual(Skin.String(mdblist_api_key),pov_mdblist)</visible>
 				</control>
 				<control type="button" id="64811">
 					<label>ניקוי מטמון הדירוגים</label>

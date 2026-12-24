@@ -14,8 +14,9 @@ The ids come from the code that uses them: accounts_auth/services.py (the regist
 default mode each add-on's zip is downloaded from the index repository.povil.upstream points at and read in memory; nothing is
 written to disk.
 
-  FAIL  a declared setting id is gone, a switch or an application id has another default than we assume, or a class, route or
-        cache name we call is gone
+  FAIL  a declared setting id is gone, a switch or an application id has another default than we assume, a class, route or cache
+        name we call is gone, or POV no longer refreshes its MDBList login in the background (FENtastic's ratings use that login and
+        nothing else refreshes it)
   WARN  an address or a client id of a login flow is no longer in POV's / Umbrella's code: compare auth_flows.py with it
 
 Exit code 1 on any FAIL. Run daily by .github/workflows/upstream-health.yml.
@@ -41,6 +42,7 @@ POV_CLASSES = ("Trakt", "MDBList", "TMDbList", "Premiumize", "Offcloud", "TorBox
 UMBRELLA_ACTIONS = ("rd_Authorize", "rd_Revoke", "ad_Authorize", "ad_Revoke", "pm_Authorize", "pm_Revoke", "tb_Authorize", "tb_Revoke",
                     "oc_Authorize", "oc_Deauthorize", "traktAuth", "traktRevoke", "mdblistAuth", "mdblistRevoke")
 MYSERVICES, ENTRY, CACHE = (f"resources/lib/modules/{n}.py" for n in ("myservices", "entry", "cache"))
+MDBLIST = "resources/lib/indexers/mdblist_api.py"
 POV_FLOW_STRINGS = (
     "https://api.torbox.app", "/v1/api/user/auth/device/start", "/v1/api/user/auth/device/token", "/v1/api/user/me",
     "https://api.alldebrid.com", "/v4/pin/get", "/v4/user", "https://www.premiumize.me", "'384733001'", "/api/account/info",
@@ -107,6 +109,30 @@ def declared(text: str) -> dict[str, str]:
             for n in ET.fromstring(text).iter("setting") if n.get("id")}
 
 
+def mdblist_refresh_gaps(api: str, entry: str) -> list[str]:
+    """What is missing from the chain that keeps POV's MDBList login fresh with nobody opening POV:
+    SyncMonitorService -> mdbl_sync_activities(init_callback=True) -> mdbl_expires -> mdbl_refresh."""
+    def body(tree, name):
+        return next((n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name == name), None)
+
+    def calls(node, name, **keywords):
+        for call in ast.walk(node) if node else ():
+            if isinstance(call, ast.Call) and getattr(call.func, "id", getattr(call.func, "attr", "")) == name:
+                given = {k.arg: getattr(k.value, "value", None) for k in call.keywords}
+                if all(given.get(key) is value for key, value in keywords.items()):
+                    return True
+        return False
+    api_tree, entry_tree = ast.parse(api), ast.parse(entry)
+    refresh = body(api_tree, "mdbl_refresh")
+    stored = {n.value for n in ast.walk(refresh) if isinstance(n, ast.Constant)} if refresh else set()
+    return [text for good, text in (
+        (calls(body(entry_tree, "SyncMonitorService"), "mdbl_sync_activities", init_callback=True),
+         "SyncMonitorService no longer calls mdbl_sync_activities(init_callback=True)"),
+        (calls(body(api_tree, "mdbl_sync_activities"), "mdbl_expires"), "mdbl_sync_activities no longer calls mdbl_expires"),
+        (calls(body(api_tree, "mdbl_expires"), "mdbl_refresh"), "mdbl_expires no longer calls mdbl_refresh"),
+        ({"mdblist.token", "mdblist.refresh"} <= stored, "mdbl_refresh no longer stores mdblist.token and mdblist.refresh")) if not good]
+
+
 def check(open_addon, services, visibility):
     """(fails, warns, summary lines)."""
     fails, warns, info = [], [], []
@@ -150,6 +176,10 @@ def check(open_addon, services, visibility):
     fails += [f"POV {CACHE}: cache '{s[services.POV]['cache']}' is gone" for s in services.SERVICES
               if services.POV in s and s[services.POV]["cache"] not in caches]
     warns += [f"POV {MYSERVICES}: {text} is no longer there" for text in POV_FLOW_STRINGS if text not in source]
+    gaps = mdblist_refresh_gaps(pov.read(MDBLIST), pov.read(ENTRY))
+    fails += [f"POV MDBList refresh (FENtastic's ratings need it): {gap}" for gap in gaps]
+    if not gaps:
+        info.append("POV: the background refresh of the MDBList login is intact")
 
     umbrella = addons[services.UMBRELLA]
     router = umbrella.read("resources/lib/modules/router.py")

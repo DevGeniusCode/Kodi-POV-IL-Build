@@ -30,24 +30,26 @@ empty_ratings = {
     "imdbRating": "",
     "popularRating": "",
     "tmdbRating": "",
+    "trailer": "",
 }
 
 
 class RatingsService(xbmc.Monitor):
     def __init__(self):
         xbmc.Monitor.__init__(self)
-        # Imported at the first rating that is asked for, not at Kodi's start:
+        # Made at the first rating that is asked for, not at Kodi's start:
         # it brings requests and sqlite with it, this service starts under
         # every skin, and the ratings are shown by FENtastic alone.
-        self.mdblist_api = None
-        self.last_set_imdb_id = None
+        self.fetcher = None
+        self.last_set_imdb_id = None    # the title whose ratings are on the screen
         self.window = xbmcgui.Window
         self.get_window_id = xbmcgui.getCurrentWindowId
         self.get_infolabel = xbmc.getInfoLabel
         self.get_visibility = xbmc.getCondVisibility
         # The loop below runs every 0.2-0.45 s while the viewer scrolls Home / Videos and every Kodi GUI call takes the GUI lock, so what
-        # rarely changes is asked for once in a while, not every cycle: the skin folder and the skin string holding the MDbList key
-        # (plain strings). Settings changes drop both at once (onSettingsChanged).
+        # rarely changes is asked for once in a while, not every cycle: the skin folder and the skin string mdblist_api_key
+        # (plain strings; the viewer's own key, or the marker that says "use the login of POV": ratings_fetcher.MARKER). Settings
+        # changes drop both at once (onSettingsChanged).
         # NEVER keep an xbmcgui.Window (or Control) object between cycles: it wraps a raw pointer, and a skin reload (every FENtastic
         # search does one) deletes the custom windows. A call on the stale object does NOT raise, it crashes Kodi (use after free in
         # CGUIWindow::GetProperty, 21 Nov 2026). Create the Window fresh, right where it is used.
@@ -57,7 +59,7 @@ class RatingsService(xbmc.Monitor):
         self._key_at = 0.0
 
     SKIN_TTL = 3.0      # seconds the skin folder is trusted
-    KEY_TTL = 10.0      # seconds the skin string with the API key is trusted
+    KEY_TTL = 10.0      # seconds the skin string mdblist_api_key is trusted
     IDLE_WAIT = 0.45    # seconds between two cycles while the focused IMDb id has not changed
 
     def _drop_caches(self):
@@ -177,21 +179,34 @@ class RatingsService(xbmc.Monitor):
                 self.last_set_imdb_id = imdb_id
                 self.waitForAbort(0.2)
                 continue
-            Thread(target=self.set_ratings, args=(api_key, imdb_id), daemon=True).start()
-            self.waitForAbort(0.2)
+            fetcher = self._fetcher()
+            if fetcher.begin(imdb_id):
+                dbtype = self.get_infolabel("ListItem.DBType")
+                try:
+                    Thread(target=self.fetch_ratings, args=(window_id, imdb_id, dbtype, api_key), daemon=True).start()
+                except RuntimeError:
+                    fetcher.give_up(imdb_id)
+            elif not fetcher.running(imdb_id) and self.last_set_imdb_id is not None:
+                # No ratings for this title now (unknown, no login, a pause): the previous title's must not stay on the screen
+                for k, v in empty_ratings.items():
+                    set_property("fentastic.%s" % k, v)
+                self.last_set_imdb_id = None
+            self.waitForAbort(0.2 if fetcher.running(imdb_id) else self.IDLE_WAIT)
 
-    def set_ratings(self, api_key, imdb_id):
-        window_id = self.get_window_id()
-        if self.mdblist_api is None:
+    def _fetcher(self):
+        if self.fetcher is None:
             from modules.MDbList import MDbListAPI
-            self.mdblist_api = MDbListAPI
-        result = self.mdblist_api().fetch_info({"imdb_id": imdb_id}, api_key)
+            from modules.ratings_fetcher import RatingsFetcher
+            self.fetcher = RatingsFetcher(MDbListAPI, stopping=lambda: self.abortRequested() or updates_installing(),
+                                          log=lambda message: logger("###FENtastic: " + message, 1))
+        return self.fetcher
+
+    def fetch_ratings(self, window_id, imdb_id, dbtype, api_key):
+        """A thread's work. It only leaves the answer in the window's cache: the loop shows it, if the title is still focused."""
+        result = self.fetcher.fetch(imdb_id, dbtype, api_key)
         # The fetch can take seconds: no GUI call when Kodi has asked this service to stop or is installing updates meanwhile.
         if result and not self.abortRequested() and not updates_installing():
-            set_property = self.window(window_id).setProperty
-            set_property(f"fentastic.cachedRatings.{imdb_id}", json.dumps(result))
-            for k, v in result.items():
-                set_property("fentastic.%s" % k, v)
+            self.window(window_id).setProperty(f"fentastic.cachedRatings.{imdb_id}", json.dumps(result))
 
 
 logger("###FENtastic: Ratings Service Started", 1)

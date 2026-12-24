@@ -323,6 +323,7 @@ range that was read (`BASE..HEAD`), and the areas that were **not** read.
 python .github/scripts/check_favourites.py
 python .github/scripts/check_subs_contract.py 2>&1 | Select-Object -Last 40
 python .github/scripts/accounts_tests/test_accounts.py 2>&1 | Select-Object -Last 20
+python .github/scripts/accounts_tests/test_fentastic_ratings.py 2>&1 | Select-Object -Last 20
 python .github/scripts/check_accounts_schema.py --local 2>&1 | Select-Object -Last 20
 python .github/scripts/gen_repo.py --out site --base-url https://devgeniuscode.github.io/Kodi-POV-IL-Build 2>&1 | Select-Object -Last 40
 python plugin.program.kodipovilwizard/resources/libs/patches/patches_config.py plugin.program.kodipovilwizard/resources/libs/patches | Select-Object -Last 20

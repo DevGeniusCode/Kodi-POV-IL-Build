@@ -17,6 +17,7 @@ import re
 POV = 'plugin.video.pov'
 UMBRELLA = 'plugin.video.umbrella'
 SUBTITLES = 'service.subtitles.kodipovilai'
+FENTASTIC = 'skin.fentastic'
 GEMINI_PROPERTY = 'kodipovilai.gemini.configured'   # Window(10000), published by the subtitle add-on; its settings are never read
 UMBRELLA_GUARD_PROPERTY = 'umbrella.updateSettings'
 
@@ -47,6 +48,16 @@ UMBRELLA_LABELS = {
     SYNCED: 'מסונכרן ל-Umbrella',
     NOT_SYNCED: 'עדיין לא מסונכרן ל-Umbrella',
     OTHER_ACCOUNT: 'ב-Umbrella מחובר חשבון אחר',
+}
+
+# Where FENtastic's ratings come from (accounts_auth/fentastic_ratings); '' while another skin is active
+RATINGS_POV = 'pov'
+RATINGS_MANUAL = 'manual'
+RATINGS_OFF = 'off'
+RATINGS_LABELS = {
+    RATINGS_POV: 'דירוגים ב-FENtastic: דרך POV',
+    RATINGS_MANUAL: 'דירוגים ב-FENtastic: מפתח ידני',
+    RATINGS_OFF: 'דירוגים ב-FENtastic: לא מוגדר',
 }
 
 
@@ -103,7 +114,7 @@ SERVICES = (
     },
     {
         'id': 'mdblist', 'name': 'MDBList', 'kind': MIRRORED, 'group': 'lists', 'icon': 'mdblist.png', 'auth': 'device',
-        'description': 'רשימות והיסטוריית צפייה. החיבור עובר גם ל-Umbrella',
+        'description': 'רשימות, היסטוריית צפייה ודירוגים ב-FENtastic. עובר גם ל-Umbrella',
         POV: {'token': 'mdblist.token', 'account': 'mdblist_user',
               'credentials': ('mdblist.token', 'mdblist.refresh', 'mdblist.expires', 'mdblist_user'), 'cache': 'mdblist'},
         UMBRELLA: {'token': 'mdblist.token', 'account': '', 'credentials': ('mdblist.token', 'mdblist.refresh.token')},
@@ -240,7 +251,7 @@ def inspect(service_id, pov=None, umbrella=None, has_pov=None, has_umbrella=None
     service = BY_ID[service_id]
     out = {'id': service_id, 'name': service['name'], 'group': service['group'], 'kind': service['kind'], 'auth': service['auth'],
            'icon': service['icon'], 'description': service['description'], 'account': '', 'torrents_enabled': True,
-           'umbrella': '', 'umbrella_label': ''}
+           'umbrella': '', 'umbrella_label': '', 'fentastic': '', 'fentastic_label': ''}
     if service['kind'] == EXTERNAL:
         state = CONNECTED if _gemini_configured() else DISCONNECTED if installed(SUBTITLES) else UNAVAILABLE
     else:
@@ -263,6 +274,10 @@ def inspect(service_id, pov=None, umbrella=None, has_pov=None, has_umbrella=None
             if has_umbrella and host == POV:
                 out['umbrella'] = _umbrella_state(service, pov, umbrella)
                 out['umbrella_label'] = UMBRELLA_LABELS.get(out['umbrella'], '')
+    if service_id == 'mdblist':
+        from resources.libs.accounts_auth import fentastic_ratings
+        out['fentastic'] = fentastic_ratings.state(state in (CONNECTED, CONNECTED_DISABLED))
+        out['fentastic_label'] = RATINGS_LABELS.get(out['fentastic'], '')
     out['state'] = state
     out['state_label'] = STATE_LABELS[state]
     return out

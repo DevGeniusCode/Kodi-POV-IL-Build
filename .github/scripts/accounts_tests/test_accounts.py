@@ -143,8 +143,8 @@ NOTICES = []
 module('resources.libs.common.config', CONFIG=types.SimpleNamespace(ADDON_PATH='', ADDONTITLE='Kodi POV IL Wizard'))
 module('resources.libs.common.logging', log=lambda msg, level=0: LOG.append(str(msg)), log_notify=lambda title, msg, **k: NOTICES.append(msg))
 
-from resources.libs.accounts_auth import (auth_flows, gemini_bridge, hub, hub_actions, hub_window, mirror_state,  # noqa: E402
-                                          phone_server, phone_ui, qr_helper, services, static_mirror)
+from resources.libs.accounts_auth import (auth_flows, fentastic_ratings, gemini_bridge, hub, hub_actions, hub_window,  # noqa: E402
+                                          mirror_state, phone_server, phone_ui, qr_helper, services, static_mirror)
 from resources.libs.common import log_privacy  # noqa: E402
 from resources.libs.host_repairs import (addon_settings_safe, mdblist_umbrella_mirror, trakt_umbrella_mirror,  # noqa: E402
                                          umbrella_watch_source)
@@ -266,6 +266,15 @@ class LogPrivacy(unittest.TestCase):
         for line in ('special://temp/gemini_handoff_%s.json' % token,
                      'RunScript(service.subtitles.kodipovilai,action=import_gemini_key,token=%s)' % token):
             self.assertNotIn(token, log_privacy.mask(line), line)
+
+    def test_the_mdblist_key_of_the_skin(self):
+        for line in ('Skin.SetString(mdblist_api_key,%s)', 'skin.setstring( mdblist_api_key , %s )', 'Skin.SetString("mdblist_api_key",%s)',
+                     'ExecBuiltIn: Skin.SetString(mdblist_api_key,%s) called', '<setting id="mdblist_api_key" type="string">%s</setting>',
+                     'mdblist_api_key=%s', 'GET https://api.mdblist.com/imdb/movie/tt1/?apikey=%s', 'Authorization: Bearer %s'):
+            self.assertNotIn(SECRET, log_privacy.mask(line % SECRET), line)
+        self.assertEqual(log_privacy.mask('Skin.SetString(mdblist_api_key,%s), next' % SECRET).split(')')[1], ', next')
+        for line in ('Skin.SetString(mdblist_api_key,pov_mdblist)', 'Skin.SetString(mdblist_api_key,)', 'Skin.SetString(other,value)'):
+            self.assertEqual(log_privacy.mask(line), line)
 
     def test_ordinary_lines_stay(self):
         for line in ('<setting id="results.quality">4K</setting>', 'tb.enabled=true', '"watched_indicators": "2"', '<setting id="tb.token" />',
@@ -821,6 +830,178 @@ class AuthFlows(Case):
             handle.write('authorize = pov_myservices.get_authorize_override(authorize)')
         self.assertTrue(auth_flows.clear_pov_cache('tmdb'))
         self.assertEqual(BUILTINS, ['RunPlugin(plugin://plugin.video.pov/?mode=myservices&clear_cache=tmdblist&silent=1)'])
+
+
+# ------------------------------------------------------------------------------------------------ FENtastic's ratings
+class Fentastic(Case):
+    """accounts_auth/fentastic_ratings: the marker in the skin string mdblist_api_key."""
+    KEY, MARK = 'mdblist_api_key', 'pov_mdblist'
+
+    def setUp(self):
+        super().setUp()
+        self.skin, self.string = 'skin.fentastic', ''
+        xbmc = sys.modules['xbmc']
+
+        def builtin(command, *_args):
+            BUILTINS.append(command)
+            if command == 'Skin.Reset(%s)' % self.KEY:
+                self.keep('')
+            elif command.startswith('Skin.SetString(%s,' % self.KEY):
+                self.keep(command.split(',', 1)[1][:-1])
+        for name, value in (('getSkinDir', lambda: self.skin), ('executebuiltin', builtin),
+                            ('getInfoLabel', lambda label: self.string if label == 'Skin.String(%s)' % self.KEY else '')):
+            patcher = mock.patch.object(xbmc, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def keep(self, value):
+        self.string = value
+        put('skin.fentastic', **{self.KEY: value})
+
+    def test_set_and_clear(self):
+        self.assertEqual((fentastic_ratings.sync(), self.string), ('idle', ''))
+        put(POV, mdblist__token=SECRET, mdblist__refresh='r')
+        self.assertEqual((fentastic_ratings.sync(), self.string), ('set', self.MARK))
+        self.assertEqual((fentastic_ratings.sync(), len(BUILTINS)), ('unchanged', 1))
+        put(POV, mdblist__token='', mdblist__refresh='')
+        self.assertEqual((fentastic_ratings.sync(), self.string), ('cleared', ''))
+        self.assertNoLeak(SECRET)
+        self.assertNotIn(SECRET, ' '.join(BUILTINS))
+
+    def test_a_manual_key_is_never_touched(self):
+        self.keep(SECRET)
+        for token in ('t', ''):
+            put(POV, mdblist__token=token)
+            self.assertEqual((fentastic_ratings.sync(), self.string), ('manual', SECRET))
+        self.assertEqual(BUILTINS, [])
+        self.assertNoLeak(SECRET)
+
+    def test_only_under_fentastic(self):
+        put(POV, mdblist__token='t')
+        for skin in ('skin.estuary', 'skin.povil.nox', 'skin.arctic.fuse.3', ''):
+            self.skin = skin
+            self.assertEqual((fentastic_ratings.sync(), fentastic_ratings.state(True)), ('inactive', ''))
+        self.assertEqual(BUILTINS, [])
+
+    def test_a_skin_that_is_still_loading(self):
+        put(POV, mdblist__token='t')
+        put('skin.fentastic', mdblist_api_key=SECRET)       # Kodi answers '' although the viewer has a key
+        self.assertEqual((fentastic_ratings.sync(), BUILTINS), ('unknown', []))
+
+    def test_unreadable_settings_decide_nothing(self):
+        self.keep(self.MARK)
+        put(POV, mdblist__token='t')
+        with open(stored_path(POV), 'w') as handle:
+            handle.write('<settings><sett')
+        self.assertEqual((fentastic_ratings.sync(), self.string), ('unknown', self.MARK))
+
+    def test_pov_removed(self):
+        self.keep(self.MARK)
+        install(POV, False)
+        self.assertEqual((fentastic_ratings.sync(), self.string), ('cleared', ''))
+
+    def test_no_gui_call_while_updates_are_installed(self):
+        put(POV, mdblist__token='t')
+        flag = os.path.join(HOME, 'temp', 'addon_update_window.flag')
+        open(flag, 'w').close()
+        self.addCleanup(lambda: os.path.exists(flag) and os.remove(flag))
+        with mock.patch.object(sys.modules['xbmc'], 'getSkinDir', side_effect=AssertionError):
+            self.assertEqual((fentastic_ratings.sync(), fentastic_ratings.state(True)), ('unknown', ''))
+        os.utime(flag, (1, 1))                              # left by a Kodi that was killed
+        self.assertEqual(fentastic_ratings.sync(), 'set')
+
+    def test_login_and_disconnect_without_umbrella(self):
+        install(UMBRELLA, False)
+        put(POV, mdblist__token='t', mdblist__refresh='r')
+        auth_flows._mirror('torbox', connected=True)
+        self.assertEqual(self.string, '')
+        auth_flows._mirror('mdblist', connected=True)
+        self.assertEqual(self.string, self.MARK)
+        self.assertEqual(auth_flows.disconnect_service('mdblist')['state'], 'disconnected')
+        self.assertEqual(self.string, '')
+
+    def test_sync_now(self):
+        install(UMBRELLA, False)
+        put(POV, mdblist__token='t')
+        self.assertEqual((hub.sync_message(hub.sync_all_now())[0], self.string), (True, self.MARK))
+        self.keep('my-key')
+        good, text = hub.sync_message(hub.sync_all_now())
+        self.assertTrue(good and 'ידני' in text and 'my-key' not in text)
+        self.keep('')
+        put(POV, mdblist__token='')
+        self.assertIn('MDBList', hub.sync_message(hub.sync_all_now())[1])
+        self.skin = 'skin.estuary'
+        self.assertEqual(hub.sync_message(hub.sync_all_now()), (False, 'Umbrella לא מותקן, אין מה לסנכרן'))
+
+    def test_the_start_up_step_and_the_loop(self):
+        from resources.libs.host_repairs.flow import startup_pass, umbrella_steps
+        install(UMBRELLA, False)
+        put(POV, mdblist__token='t')
+        umbrella_steps._maybe_sync_fentastic_ratings()
+        self.assertEqual(self.string, self.MARK)
+        with mock.patch.object(fentastic_ratings, 'sync', side_effect=RuntimeError):
+            umbrella_steps._maybe_sync_fentastic_ratings()          # never ends the pass
+        for module_, text in ((startup_pass, '_maybe_sync_fentastic_ratings,\n'), (umbrella_steps, '                _maybe_sync_fentastic_ratings()\n')):
+            with open(module_.__file__, encoding='utf-8') as handle:
+                self.assertIn(text, handle.read())
+
+    def test_what_the_screens_say(self):
+        put(POV, mdblist__token='t', mdblist_user='dana')
+        for value, state, text in (('', 'off', 'לא מוגדר'), (self.MARK, 'pov', 'דרך POV'), (SECRET, 'manual', 'מפתח ידני')):
+            self.string = value
+            row = services.inspect('mdblist')
+            self.assertEqual(row['fentastic'], state)
+            self.assertIn(text, row['fentastic_label'])
+            self.assertNotIn(SECRET, json.dumps(row))
+            sent = {key: row[key] for key in phone_server.SERVICE_FIELDS}
+            self.assertEqual(sent['fentastic_label'], row['fentastic_label'])
+            for installed in (True, False):
+                install(UMBRELLA, installed)
+                props = hub_window.row_props(services.inspect('mdblist'))
+                self.assertIn(text, props['umbrella'] + props['account'])
+                self.assertIn('dana', props['account'])
+        self.assertEqual({row['fentastic'] for row in services.inspect_all() if row['id'] != 'mdblist'}, {''})
+        put(POV, mdblist__token='')
+        self.string = self.MARK
+        self.assertEqual(services.inspect('mdblist')['fentastic'], 'off')
+        self.assertNotIn('FENtastic:', str(hub_window.row_props(services.inspect('mdblist'))))
+        self.assertIn('s.fentastic_label', PhonePage.PAGE)
+
+    def test_a_config_update_keeps_the_string(self):
+        with open(os.path.join(REPO, 'userdata', 'config_policy.json'), encoding='utf-8') as handle:
+            entry = next(f for f in json.load(handle)['files'] if f['dest'].endswith('skin.fentastic/settings.xml'))
+        self.assertEqual((entry['update'], entry['exclude_ids']), ('merge_id', [self.KEY]))
+
+
+# ------------------------------------------------------------------------------------------------ POV's own refresh
+class PovRefresh(unittest.TestCase):
+    """check_accounts_schema: FENtastic's ratings depend on POV refreshing its MDBList login in the background."""
+    API = ("def mdbl_refresh():\n set_setting('mdblist.token', a)\n set_setting('mdblist.refresh', b)\n"
+           "def mdbl_expires():\n if late: mdbl_refresh()\n"
+           "def mdbl_sync_activities(force_update=False, init_callback=None):\n if init_callback is True: mdbl_expires()\n")
+    ENTRY = "class SyncMonitorService:\n def run(self):\n  self.mdbl_sync_activities(init_callback=True)\n"
+
+    @classmethod
+    def setUpClass(cls):
+        path = os.path.join(REPO, '.github', 'scripts', 'check_accounts_schema.py')
+        spec = importlib.util.spec_from_file_location('check_accounts_schema', path)
+        cls.checker = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.checker)
+
+    def test_each_link_is_watched(self):
+        gaps = self.checker.mdblist_refresh_gaps
+        self.assertEqual(gaps(self.API, self.ENTRY), [])
+        for old, new in (("'mdblist.refresh'", "'x'"), ('late: mdbl_refresh()', 'late: pass'), ('True: mdbl_expires()', 'True: pass')):
+            self.assertEqual(len(gaps(self.API.replace(old, new), self.ENTRY)), 1, old)
+        self.assertEqual(len(gaps(self.API, self.ENTRY.replace('init_callback=True', ''))), 1)
+        self.assertEqual(len(gaps('', '')), 4)
+
+    def test_the_reference_copy(self):
+        root = os.path.join(REPO, '_reference_addons', POV)
+        if not os.path.isdir(root):
+            self.skipTest('_reference_addons/ is not in this checkout; the daily check reads the live POV')
+        addon = self.checker.LocalAddon(POV)
+        self.assertEqual(self.checker.mdblist_refresh_gaps(addon.read(self.checker.MDBLIST), addon.read(self.checker.ENTRY)), [])
 
 
 class RealWait(unittest.TestCase):
@@ -1872,7 +2053,8 @@ class TvXml(unittest.TestCase):
         self.assertEqual(set(hub_window.phone_panel('', '', False)), set(hub_window.login_panel(FakeEngine().start('torbox'), '')))
         known = {'panel_' + key for key in panel} | {'title', 'profile', 'umbrella', 'umbrella_text', 'master', 'busy', 'phone'}
         self.assertEqual(set(re.findall(r'Window\.Property\((\w+)\)', self.source)) - known, set())
-        row = {'id': 'x', 'name': 'x', 'icon': '', 'state': 'connected', 'state_label': '', 'description': '', 'account': '', 'umbrella': '', 'umbrella_label': ''}
+        row = {'id': 'x', 'name': 'x', 'icon': '', 'state': 'connected', 'state_label': '', 'description': '', 'account': '', 'umbrella': '',
+               'umbrella_label': '', 'fentastic': '', 'fentastic_label': ''}
         self.assertEqual(set(re.findall(r'ListItem\.Property\((\w+)\)', self.source)) - set(hub_window.row_props(row)), set())
 
     def test_images_exist(self):

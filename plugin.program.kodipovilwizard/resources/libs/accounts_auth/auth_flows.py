@@ -188,8 +188,16 @@ def write_settings(addon_id, pairs):
         raise AuthError('save_failed')
 
 
+def _sync_ratings():
+    """FENtastic's ratings follow POV's MDBList login. It needs no Umbrella, never raises and logs its own outcome."""
+    from resources.libs.accounts_auth import fentastic_ratings
+    fentastic_ratings.sync()
+
+
 def _mirror(service_id, connected=False):
     """Carry the change to Umbrella now (the keeper would, within a minute). `connected`: a person has just authorised it."""
+    if service_id == 'mdblist':
+        _sync_ratings()
     try:
         if not services.installed(services.UMBRELLA):
             return
@@ -745,6 +753,7 @@ def disconnect_service(service_id):
                 pairs.append((services.POV_WATCHED['provider'], services.WATCHED_VALUES['local'][0]))
         write_settings(addon_id, pairs)
         if service_id == 'mdblist':
+            _sync_ratings()
             _clear_umbrella_mdblist(values)
         elif service_id != 'realdebrid_umbrella':
             _mirror(service_id)

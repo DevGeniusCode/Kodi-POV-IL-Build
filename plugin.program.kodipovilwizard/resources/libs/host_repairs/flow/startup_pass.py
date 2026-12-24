@@ -17,7 +17,7 @@ from resources.libs.host_repairs.flow.common import _addon_version, _background_
 from resources.libs.host_repairs.flow.pov_steps import (
     _maybe_install_pov_gemini_icon, _maybe_repair_addon_settings_integrity, _skip_pov_patchers)
 from resources.libs.host_repairs.flow.tonight_steps import _maybe_add_tonight_entry
-from resources.libs.host_repairs.flow.umbrella_steps import _maybe_patch_umbrella
+from resources.libs.host_repairs.flow.umbrella_steps import _maybe_patch_umbrella, _maybe_sync_fentastic_ratings
 
 
 REPAIRS_DONE_PROPERTY = 'kodipovil_startup_repairs_done'
@@ -170,6 +170,7 @@ def _run_build_startup_repairs():
         # race the skin and momentarily render an empty personal/network/genre
         # shelf. These are small local SQLite writes/checks, never web calls.
         _maybe_patch_af3_home,
+        _maybe_sync_fentastic_ratings,
         _maybe_patch_umbrella,
         _maybe_add_tonight_entry,
         _maybe_show_af3_first_launch_dialog,

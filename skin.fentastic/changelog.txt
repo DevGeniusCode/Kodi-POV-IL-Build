@@ -1,3 +1,7 @@
+1.0.46
+- Skin settings > ratings: the MDBList API key is no longer shown on the screen. The line says "connected through POV", "manual key" or "not set". The delete button shows only for a key you typed (POV's login is disconnected in the Account Hub).
+- The "IMDb (Popular)" switch is gone: MDBList's current API has no popularity number.
+
 1.0.45
 - Quick Settings: the window is taller and shows all 8 entries at once, centred on the screen, with no scrolling and no scroll arrows.
 

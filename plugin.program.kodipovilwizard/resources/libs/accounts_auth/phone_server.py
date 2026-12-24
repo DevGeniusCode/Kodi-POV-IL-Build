@@ -173,7 +173,7 @@ SESSION_FIELDS = (('session', 'session'), ('service_id', 'service'), ('name', 'n
                   ('expires_in', 'expires_in'), ('error_text', 'error_text'), ('account', 'account'),
                   ('needs_watched_choice', 'needs_watched_choice'))
 SERVICE_FIELDS = ('id', 'name', 'group', 'kind', 'auth', 'description', 'state', 'state_label', 'account', 'torrents_enabled', 'umbrella',
-                  'umbrella_label')
+                  'umbrella_label', 'fentastic', 'fentastic_label')
 JOB_FIELDS = ('job', 'action', 'service_id', 'state', 'message')
 
 

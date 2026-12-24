@@ -58,9 +58,15 @@ def row_props(row):
     detail = '' if connected else row['description']
     if row['id'] == 'gemini' and connected:
         detail = row['description']
+    account, umbrella = row['account'], _colour(GREEN if row['umbrella'] == services.SYNCED else AMBER, row['umbrella_label'])
+    if row['fentastic_label'] and connected:        # the free half of the second line: Umbrella's place, else after the account
+        ratings = _colour(MUTED if row['fentastic'] == services.RATINGS_OFF else GREEN, row['fentastic_label'])
+        if umbrella:
+            account = '  |  '.join(filter(None, (account, ratings)))
+        else:
+            umbrella = ratings
     return {'id': row['id'], 'name': row['name'], 'icon': ICONS + row['icon'], 'status': _colour(STATE_COLOURS.get(row['state'], MUTED), state),
-            'account': row['account'], 'detail': detail,
-            'umbrella': _colour(GREEN if row['umbrella'] == services.SYNCED else AMBER, row['umbrella_label'])}
+            'account': account, 'detail': detail, 'umbrella': umbrella}
 
 
 def typed_address(url):

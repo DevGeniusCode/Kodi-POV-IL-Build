@@ -2,7 +2,6 @@ import xbmc, xbmcgui, xbmcvfs
 import datetime as dt
 import sqlite3 as database
 import time
-import requests
 import json
 import re
 
@@ -14,21 +13,10 @@ settings_path = xbmcvfs.translatePath(
 ratings_database_path = xbmcvfs.translatePath(
     "special://profile/addon_data/script.fentastic.helper/ratings_cache.db"
 )
-IMAGE_PATH = "special://home/addons/skin.fentastic/resources/rating_images/"
-
-
-def make_session(url="https://"):
-    session = requests.Session()
-    session.mount(url, requests.adapters.HTTPAdapter(pool_maxsize=100))
-    return session
-
-
-api_url = "https://mdblist.com/api/?apikey=%s&i=%s"
-session = make_session("https://www.mdblist.com/")
 
 
 class MDbListAPI:
-    last_checked_imdb_id = None
+    """The ratings database: what MDBList answered, for 7 days. ratings_fetcher.py asks MDBList itself."""
 
     def __init__(self):
         self.connect_database()
@@ -47,6 +35,9 @@ class MDbListAPI:
         """
         )
         self.dbcur = self.dbcon.cursor()
+
+    def close(self):
+        self.dbcon.close()
 
     def datetime_workaround(self, data, str_format):
         try:
@@ -88,96 +79,6 @@ class MDbListAPI:
                 return ratings
         return None
 
-    def fetch_info(self, meta, api_key):
-        imdb_id = meta.get("imdb_id")
-        if not imdb_id or not api_key:
-            return {}
-        cached_info = self.get_cached_info(imdb_id)
-        if cached_info:
-            return cached_info
-        data = self.get_result(imdb_id, api_key)
-        self.insert_or_update_ratings(imdb_id, data)
-        return data
-
-    def get_result(self, imdb_id, api_key):
-        url = api_url % (api_key, imdb_id)
-        response = requests.get(url, timeout=(3.05, 4.0))   # bounded: Kodi waits for this thread when it stops the service
-        if response.status_code != 200:
-            return {}
-        json_data = response.json()
-        ratings = json_data.get("ratings", [])
-        data = {}
-        for rating in ratings:
-            source = rating.get("source")
-            value = rating.get("value")
-            popular = rating.get("popular")
-            if source == "imdb":
-                if value is not None:
-                    data["imdbRating"] = str(value)
-                    data["imdbImage"] = IMAGE_PATH + "imdb.png"
-                    if popular is not None:
-                        data["popularRating"] = "#" + str(popular)
-                        if popular <= 10:
-                            data["popularImage"] = IMAGE_PATH + "purpleflame.png"
-                        elif 10 < popular <= 33:
-                            data["popularImage"] = IMAGE_PATH + "pinkflame.png"
-                        elif 33 < popular <= 66:
-                            data["popularImage"] = IMAGE_PATH + "redflame.png"
-                        elif 66 < popular <= 100:
-                            data["popularImage"] = IMAGE_PATH + "blueflame.png"
-                        else:
-                            data["popularRating"] = ""
-                            data["popularImage"] = ""
-                    else:
-                        data["popularRating"] = ""
-                        data["popularImage"] = ""
-                else:
-                    data["imdbRating"] = ""
-                    data["imdbImage"] = ""
-                    data["popularRating"] = ""
-                    data["popularImage"] = ""
-            elif source == "metacritic":
-                if value is not None:
-                    data["metascore"] = str(value)
-                    data["metascoreImage"] = IMAGE_PATH + "metacritic.png"
-                else:
-                    data["metascore"] = ""
-                    data["metascoreImage"] = ""
-            elif source == "tomatoes":
-                if value is not None:
-                    data["tomatoMeter"] = str(value)
-                    if value > 74:
-                        data["tomatoImage"] = IMAGE_PATH + "rtcertified.png"
-                    elif value > 59:
-                        data["tomatoImage"] = IMAGE_PATH + "rtfresh.png"
-                    else:
-                        data["tomatoImage"] = IMAGE_PATH + "rtrotten.png"
-                else:
-                    data["tomatoMeter"] = ""
-                    data["tomatoImage"] = ""
-            elif source == "tomatoesaudience":
-                if value is not None:
-                    data["tomatoUserMeter"] = str(value)
-                    if value > 59:
-                        data["tomatoUserImage"] = IMAGE_PATH + "popcorn.png"
-                    else:
-                        data["tomatoUserImage"] = IMAGE_PATH + "popcorn_spilt.png"
-                else:
-                    data["tomatoUserMeter"] = ""
-                    data["tomatoUserImage"] = ""
-            elif source == "tmdb":
-                if value is not None:
-                    data["tmdbRating"] = str(value / 10.0)
-                    data["tmdbImage"] = IMAGE_PATH + "tmdb.png"
-                else:
-                    data["tmdbRating"] = ""
-                    data["tmdbImage"] = ""
-            trailer = json_data.get("trailer", "")
-            if not trailer:
-                trailer = ""
-            data["trailer"] = trailer
-        return data
-
 
 def play_trailer_in_window(play_url):
     list_item = xbmcgui.ListItem(path=play_url)
@@ -199,5 +100,6 @@ def play_trailer():
 def set_api_key():
     keyboard = xbmc.Keyboard("", "Enter MDbList API Key")
     keyboard.doModal()
-    if keyboard.isConfirmed() and keyboard.getText():
-        xbmc.executebuiltin(f"Skin.SetString(mdblist_api_key,{keyboard.getText()})")
+    api_key = keyboard.getText().strip() if keyboard.isConfirmed() else ""
+    if api_key:
+        xbmc.executebuiltin(f"Skin.SetString(mdblist_api_key,{api_key})")

@@ -1,3 +1,9 @@
+0.5.21
+- FENtastic ratings: connecting MDBList in the Account Hub turns on FENtastic's ratings too, with or without Umbrella. The skin only gets a note that says "use POV's login"; no token or key is copied, and a key you typed yourself is never touched. Disconnecting MDBList turns them off again.
+- Account Hub: the MDBList row and the phone page say where FENtastic's ratings come from (POV, your own key, not set up), and "sync now" without Umbrella no longer says there is nothing to sync.
+- A configuration update no longer erases an MDBList key typed in FENtastic's settings.
+- Send log: an MDBList key set through the skin is masked.
+
 0.5.20
 - Account Hub: the Gemini key is set, replaced and removed inside the Hub, with the remote (keyboard) or from the phone page. The key goes to the subtitle add-on in a short-lived file that is deleted when read, and is checked with Google before it is saved. The subtitle add-on's own QR pairing is still offered.
 - Welcome screen: the scrollbar no longer sticks out below the panel.

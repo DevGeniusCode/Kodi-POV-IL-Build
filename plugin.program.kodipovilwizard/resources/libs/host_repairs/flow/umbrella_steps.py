@@ -12,6 +12,15 @@ registry cannot express (the Hebrew-search URL fix and the personal-list order).
 import threading
 
 
+def _maybe_sync_fentastic_ratings():
+    """FENtastic's ratings follow POV's MDBList login (accounts_auth/fentastic_ratings). It needs no Umbrella and logs its own outcome."""
+    try:
+        from resources.libs.accounts_auth import fentastic_ratings
+        fentastic_ratings.sync()
+    except Exception:
+        pass
+
+
 def _maybe_patch_umbrella():
     """Hebrew menu strings, the POV -> Umbrella login mirrors and the two
     runtime source edits for Umbrella (the opt-in pilot add-on). Instant no-op for everyone who never installed it."""
@@ -138,11 +147,15 @@ def _start_service_mirror_keeper(monitor):
 
     MDBLIST BEFORE TRAKT, and the startup pass in _maybe_patch_umbrella_
     language uses the same order for the same reason: both claim the same
-    two watch-source settings, once, and first past the post wins."""
+    two watch-source settings, once, and first past the post wins.
+
+    FENtastic's ratings marker is looked after in the same loop: it needs
+    no Umbrella, and a skin switch or a login made in POV itself reaches it
+    within a minute."""
     try:
         from resources.libs.host_repairs import mdblist_umbrella_mirror
     except Exception:
-        return
+        mdblist_umbrella_mirror = None
     try:
         from resources.libs.host_repairs import trakt_umbrella_mirror
     except Exception:
@@ -161,10 +174,12 @@ def _start_service_mirror_keeper(monitor):
             if monitor.waitForAbort(90):   # let startup settle first
                 return
             while not monitor.abortRequested():
-                try:
-                    mdblist_umbrella_mirror.mirror()
-                except Exception:
-                    pass
+                _maybe_sync_fentastic_ratings()
+                if mdblist_umbrella_mirror is not None:
+                    try:
+                        mdblist_umbrella_mirror.mirror()
+                    except Exception:
+                        pass
                 if trakt_umbrella_mirror is not None:
                     try:
                         trakt_umbrella_mirror.mirror()

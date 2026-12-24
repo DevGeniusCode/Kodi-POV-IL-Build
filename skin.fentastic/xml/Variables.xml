@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <includes>
+	<!-- What the skin string mdblist_api_key holds, never the key itself. "pov_mdblist" is the Wizard's marker: the ratings use the MDBList login of POV -->
+	<variable name="MDbListKeyStatusVar">
+		<value condition="String.IsEqual(Skin.String(mdblist_api_key),pov_mdblist)">מחובר דרך POV</value>
+		<value condition="!String.IsEmpty(Skin.String(mdblist_api_key))">מפתח ידני</value>
+		<value>לא מוגדר</value>
+	</variable>
 	<variable name="PVRStatusImageVar">
 		<value condition="ListItem.IsRecording">windows/pvr/record.png</value>
 		<value condition="ListItem.HasTimer | ListItem.HasTimerSchedule">windows/pvr/timer.png</value>

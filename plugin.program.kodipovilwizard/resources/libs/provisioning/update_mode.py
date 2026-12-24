@@ -80,6 +80,15 @@ def _park_file():
     return os.path.join(xbmcvfs.translatePath('special://temp/'), PARK_FILE_NAME)
 
 
+def services_parked():
+    """True while the park file is fresh: no GUI call from a background loop. It reads a file only, never a window property."""
+    path = _park_file()
+    try:
+        return bool(path) and -5.0 <= time.time() - os.path.getmtime(path) < WINDOW_STALE_SECONDS
+    except OSError:
+        return False
+
+
 def _touch_park_file():
     try:
         with open(_park_file(), 'w') as handle:

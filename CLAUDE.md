@@ -123,6 +123,9 @@ Subtitle add-on `resources/lib/`: `core/`, `fetching/`, `scoring_matching/`, `sy
   log line. `services.py` is the only list of setting ids; every write goes through `addon_settings_safe`. Real-Debrid is authorized per
   add-on and per profile (rotating tokens), never copied by itself. Gemini's state comes only from the property `kodipovilai.gemini.configured`;
   its key is set and removed only through `gemini_bridge` (never in a `RunScript` argument); its pairing starts after the Hub closed. POV's own accounts screen stays reachable with `pov_native=1` (without it: a loop back to the Hub).
+- **FENtastic's ratings use POV's MDBList login:** the skin string `mdblist_api_key` holds the viewer's own key or the marker `pov_mdblist`
+  (`accounts_auth/fentastic_ratings.py`, only while FENtastic is active; never a token, a manual key is never touched). The helper
+  (`modules/ratings_fetcher.py`) reads POV's stored login per request and never refreshes it (POV does; `check_accounts_schema.py` watches that).
 - **Account routes ask for the parent's code:** `Router.dispatch` answers `account_hub`, `accounts_sync` and the pinned old names (`acctmgr`,
   `run_acctmgr`, `install` + `install_acctmgr`) before the child gate, always behind `hooks.deny_accounts()`; a code that cannot be checked refuses.
 - **Patch registry:** `patch_engine.py` is additive: only `prepend_before` / `append_after`, each block fenced by markers and removable byte
@@ -141,6 +144,7 @@ Subtitle add-on `resources/lib/`: `core/`, `fetching/`, `scoring_matching/`, `sy
 python .github/scripts/check_favourites.py
 python .github/scripts/check_subs_contract.py            # --static skips the per-module import pass
 python .github/scripts/accounts_tests/test_accounts.py   # Account Hub, mirrors, parent's code, AccountHub.xml (class names as arguments run a part)
+python .github/scripts/accounts_tests/test_fentastic_ratings.py   # script.fentastic.helper: login, request, pauses, the loop
 python .github/scripts/check_accounts_schema.py --local  # the Hub's setting ids and routes against _reference_addons/
 python .github/scripts/gen_repo.py --out site --base-url https://devgeniuscode.github.io/Kodi-POV-IL-Build
 python -m pyflakes <changed .py files>                   # compare with the messages already at HEAD
@@ -159,7 +163,8 @@ output. Parse every XML you touch.
    "SETTING/XML mismatch" dialog; Patch Manager toggles persist.
 4. **Subtitles:** the subtitle button opens our chooser on every skin, Back / Esc closes it, no crash; manual search; a Hebrew pick plays;
    an English pick is AI-translated; results within `max_search_time` (10 s).
-5. **FENtastic:** ratings show while scrolling Home / Videos and scrolling stays smooth; a Hebrew title with an English-only logo shows text.
+5. **FENtastic:** ratings show while scrolling Home / Videos and scrolling stays smooth; they start within about a minute of an MDBList login
+   and stop after a disconnect; a Hebrew title with an English-only logo shows text.
 6. **Optional add-ons screen:** Umbrella, Otaku, NOX, Onyx, AF3, Estuary install / switch; no `addon_data/` of a skin that is not installed.
 7. **Movies:** "Networks" tiles open provider lists; list-manager context entries hidden for services that are not connected.
 8. **Clean reinstall** (Maintenance): offline = nothing deleted; online restarts into a provisioned build.

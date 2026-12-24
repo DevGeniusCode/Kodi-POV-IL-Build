@@ -2,7 +2,7 @@
 """The Account Hub's entry points (router modes account_hub and accounts_sync; the older mode names open the Hub too).
 
 services.py = what can be connected and its live state; auth_flows.py = connect / disconnect; static_mirror.py and the two OAuth
-mirrors in host_repairs/ = Umbrella's copies; qr_helper.py = the QR image. On top of them, for the two screens of the Hub:
+mirrors in host_repairs/ = Umbrella's copies; fentastic_ratings.py = FENtastic's ratings; qr_helper.py = the QR image. On top of them, for the two screens of the Hub:
 hub_actions.py = what a button does (one queue for both screens); hub_window.py = the TV window; phone_server.py + phone_ui.py =
 the page a phone on the same network opens. The router asks for the parent's code before it calls anything here in a child profile.
 """
@@ -38,15 +38,16 @@ def open_pov_native():
 
 
 def sync_all_now(notify=False):
-    """Bring every Umbrella copy in line with POV now. {'static': {id: status}, 'mdblist': status, 'trakt': status}.
+    """Bring every Umbrella copy and FENtastic's ratings in line with POV now.
+    {'static': {id: status}, 'mdblist': status, 'trakt': status, 'fentastic': status}.
 
     MDBList before Trakt, as in host_repairs/flow/umbrella_steps: both claim Umbrella's watched source, and the first one wins.
     reclaim=True because a person asked for it. May take a few seconds (the Trakt mirror waits out a write of Umbrella's)."""
-    from resources.libs.accounts_auth import static_mirror
+    from resources.libs.accounts_auth import fentastic_ratings, static_mirror
     from resources.libs.host_repairs import mdblist_umbrella_mirror, trakt_umbrella_mirror
     results = {}
     for name, step in (('static', static_mirror.sync), ('mdblist', lambda: mdblist_umbrella_mirror.mirror(reclaim=True)),
-                       ('trakt', trakt_umbrella_mirror.mirror)):
+                       ('trakt', trakt_umbrella_mirror.mirror), ('fentastic', fentastic_ratings.sync)):
         try:
             results[name] = step()
         except Exception as exc:
@@ -61,6 +62,16 @@ def sync_all_now(notify=False):
 def sync_message(results):
     """(went well, the Hebrew line that says so) for a result of sync_all_now()."""
     if not services.installed(services.UMBRELLA):
+        from resources.libs.accounts_auth import fentastic_ratings
+        ratings = results.get('fentastic')
+        if ratings in (fentastic_ratings.SET, fentastic_ratings.UNCHANGED):
+            return True, 'הדירוגים ב-FENtastic מחוברים דרך POV'
+        if ratings == fentastic_ratings.MANUAL:
+            return True, 'הדירוגים ב-FENtastic משתמשים במפתח ידני'
+        if ratings in (fentastic_ratings.IDLE, fentastic_ratings.CLEARED):
+            return False, 'MDBList לא מחובר ב-POV, ולכן אין דירוגים ב-FENtastic'
+        if ratings == fentastic_ratings.UNKNOWN:
+            return False, 'לא ניתן לסנכרן כרגע, נסה שוב בעוד רגע'
         return False, 'Umbrella לא מותקן, אין מה לסנכרן'
     if 'write_failed' in [results['mdblist'], results['trakt']] + list((results['static'] or {}).values()):
         return False, 'חלק מהחשבונות לא סונכרנו, נסה שוב'
