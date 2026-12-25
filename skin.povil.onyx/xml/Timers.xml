@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <timers>
+	<timer>
+		<name>buffering_hint</name>
+		<description>How long the player has been buffering without a break (the slow-source line in VideoFullScreen.xml)</description>
+		<start reset="true">Player.Caching</start>
+		<stop>!Player.Caching</stop>
+	</timer>
     <timer>
         <name>dismiss_video_osd</name>
         <description>auto close the video OSD</description>

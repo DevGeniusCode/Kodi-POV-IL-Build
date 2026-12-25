@@ -128,6 +128,9 @@ Subtitle add-on `resources/lib/`: `core/`, `fetching/`, `scoring_matching/`, `sy
   (`modules/ratings_fetcher.py`) reads POV's stored login per request and never refreshes it (POV does; `check_accounts_schema.py` watches that).
 - **Account routes ask for the parent's code:** `Router.dispatch` answers `account_hub`, `accounts_sync` and the pinned old names (`acctmgr`,
   `run_acctmgr`, `install` + `install_acctmgr`) before the child gate, always behind `hooks.deny_accounts()`; a code that cannot be checked refuses.
+- **Playback notices** (`system/playback_watch.py`) stay passive: no request, no speed test, no pause or seek; a GUI-lock call only while the
+  picture stands still or once per toast. The log gets the host name only. The file size in the "source too slow" toast comes from the
+  record of `patches/pov_source_remember` and only when its URL is the one playing; otherwise no size is named (Kodi exposes none).
 - **Patch registry:** `patch_engine.py` is additive: only `prepend_before` / `append_after`, each block fenced by markers and removable byte
   for byte. No "replace" / "regex" / "scoped anchor" actions. What needs a line replaced stays a runtime patcher in `host_repairs/`
   (marker-gated, `compile()`-checked, atomic): `umbrella_tmdb_apikey` (the only one with `revert()`), `umbrella_list_order`, `af3_dialog_subtitles`,
@@ -145,6 +148,7 @@ python .github/scripts/check_favourites.py
 python .github/scripts/check_subs_contract.py            # --static skips the per-module import pass
 python .github/scripts/accounts_tests/test_accounts.py   # Account Hub, mirrors, parent's code, AccountHub.xml (class names as arguments run a part)
 python .github/scripts/accounts_tests/test_fentastic_ratings.py   # script.fentastic.helper: login, request, pauses, the loop
+python .github/scripts/test_playback_watch.py            # playback notices on a simulated player; the skins' buffering ring and line
 python .github/scripts/check_accounts_schema.py --local  # the Hub's setting ids and routes against _reference_addons/
 python .github/scripts/gen_repo.py --out site --base-url https://devgeniuscode.github.io/Kodi-POV-IL-Build
 python -m pyflakes <changed .py files>                   # compare with the messages already at HEAD
@@ -170,7 +174,10 @@ output. Parse every XML you touch.
 8. **Clean reinstall** (Maintenance): offline = nothing deleted; online restarts into a provisioned build.
 9. **Account Hub:** a login with the remote alone and one from a phone; Real-Debrid in POV and in Umbrella; the Trakt / MDBList question;
    Gemini opens after the Hub closed; a child profile asks for the parent's code; Back closes it with no thread left behind.
-10. **Memory:** POV network lists (animated GIF tiles) on a 2 GB Shield: watch RAM.
+10. **Buffering:** a slow source shows the turning ring at once and the "data is arriving slowly" line after 8 s, in every installed skin; a
+    quick jump flashes nothing; the `[PlaybackWatch]` rate and `rec_size` look right; a live channel, a pause, sleep / wake and leaving
+    Kodi during a film give no notice and no "didn't stop in 5 seconds".
+11. **Memory:** POV network lists (animated GIF tiles) on a 2 GB Shield: watch RAM.
 
 ## Known issues and open notes (reported, not fixed; each needs the owner's go-ahead)
 

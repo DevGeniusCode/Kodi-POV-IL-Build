@@ -33,7 +33,7 @@
 		</control>
 		<control type="group" id="1">
 			<depth>DepthOSD+</depth>
-			<visible>Player.Caching + Integer.IsGreater(Player.CacheLevel,0)</visible>
+			<visible>Player.Caching</visible>
 			<animation effect="fade" delay="300" time="200">Visible</animation>
 			<animation effect="fade" delay="200" time="150">Hidden</animation>
 			<centerleft>50%</centerleft>
@@ -60,10 +60,22 @@
 				<width>92</width>
 				<height>92</height>
 				<texture colordiffuse="button_focus">$INFO[Player.CacheLevel,dialogs/volume/progress/p,.png]</texture>
+				<visible>Integer.IsGreater(Player.CacheLevel,0)</visible>
+			</control>
+			<control type="image" id="1">
+				<description>nothing in Kodi's file cache yet: a turning ring, so a slow source does not look like a frozen Kodi</description>
+				<centerleft>50%</centerleft>
+				<centertop>50%</centertop>
+				<width>80</width>
+				<height>80</height>
+				<animation effect="rotate" start="0" end="-360" center="auto" time="1600" loop="true" condition="true">Conditional</animation>
+				<texture colordiffuse="button_focus">spinner.png</texture>
+				<visible>!Integer.IsGreater(Player.CacheLevel,0)</visible>
 			</control>
 			<control type="label" id="1">
 				<description>buffering value</description>
 				<label>$INFO[Player.CacheLevel]</label>
+				<visible>Integer.IsGreater(Player.CacheLevel,0)</visible>
 				<centerleft>50%</centerleft>
 				<centertop>50%</centertop>
 				<width>200</width>
@@ -72,6 +84,21 @@
 				<align>center</align>
 				<font>font13</font>
 			</control>
+		</control>
+		<control type="label">
+			<description>8 s of buffering in a row (skin timer buffering_hint, Timers.xml)</description>
+			<depth>DepthOSD+</depth>
+			<centerleft>50%</centerleft>
+			<top>610</top>
+			<width>1000</width>
+			<height>50</height>
+			<align>center</align>
+			<aligny>center</aligny>
+			<font>font13</font>
+			<shadowcolor>FF000000</shadowcolor>
+			<label>$LOCALIZE[31613]</label>
+			<animation effect="fade" start="0" end="100" time="400">Visible</animation>
+			<visible>Player.Caching + Integer.IsGreaterOrEqual(Skin.TimerElapsedSecs(buffering_hint),8)</visible>
 		</control>
 	</controls>
 </window>

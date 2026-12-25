@@ -1,3 +1,6 @@
+1.0.47
+- Buffering is always visible: the player's spinner also shows while Kodi's file cache is empty (it was hidden exactly when a slow source stopped the picture), as a turning ring until there is a level to show. After 8 seconds of buffering in a row a small line under it says that data is arriving slowly.
+
 1.0.46
 - Skin settings > ratings: the MDBList API key is no longer shown on the screen. The line says "connected through POV", "manual key" or "not set". The delete button shows only for a key you typed (POV's login is disconnected in the Account Hub).
 - The "IMDb (Popular)" switch is gone: MDBList's current API has no popularity number.

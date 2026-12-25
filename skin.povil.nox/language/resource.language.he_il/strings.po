@@ -770,6 +770,10 @@ msgctxt "#31612"
 msgid "Shows"
 msgstr "סדרות"
 
+msgctxt "#31613"
+msgid "Loading… data is arriving slowly"
+msgstr "טוען… הנתונים מגיעים לאט"
+
 #~ msgctxt "#31137"
 #~ msgid "PVR info"
 #~ msgstr "מידע PVR"

@@ -1,3 +1,6 @@
+1.0.24
+- Buffering is always visible: the player's spinner also shows while Kodi's file cache is empty (it was hidden exactly when a slow source stopped the picture), as a turning ring until there is a level to show. After 8 seconds of buffering in a row a small line under it says that data is arriving slowly.
+
 1.0.23
 - The player's subtitle button (Includes_POVIL_Players) is one RunScript(service.subtitles.kodipovilai,action=choose_subs): the two identical branches gated by the dead setting ChooseSubtitlesButtonOpensKodiWindow are collapsed.
 

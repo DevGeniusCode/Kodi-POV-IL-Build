@@ -1,3 +1,6 @@
+[B]Kodi POV IL - Onyx 1.0.10[/B]
+- Buffering: while Kodi's file cache is empty the player shows a turning ring instead of a still "0". After 8 seconds of buffering in a row a small line under it says that data is arriving slowly.
+
 [B]Kodi POV IL - Onyx 1.0.9[/B]
 - Movie networks tiles (Disney+, Netflix) pass company= instead of network_id=, which POV 6.11.03 reads; the Wizard no longer rewrites them at runtime.
 

@@ -1,3 +1,6 @@
+[B]4.0.12[/B]
+• Buffering is always visible: the player's spinner also shows while Kodi's file cache is empty (it was hidden exactly when a slow source stopped the picture), as a turning ring until there is a level to show. After 8 seconds of buffering in a row a small line under it says that data is arriving slowly.
+
 [B]4.0.11[/B]
 • Dead DarkSubs-era choice removed: the radio "Choose subtitles button opens Kodi window" (ChooseSubtitlesButtonOpensKodiWindow, its string 700038) in the skin settings; the player's subtitle button is one RunScript(service.subtitles.kodipovilai,action=choose_subs)
 

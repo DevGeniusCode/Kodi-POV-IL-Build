@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <timers>
     <timer>
+        <name>buffering_hint</name>
+        <description>How long the player has been buffering without a break (the slow-source line in VideoFullScreen.xml)</description>
+        <start reset="true">Player.Caching</start>
+        <stop>!Player.Caching</stop>
+    </timer>
+    <timer>
         <name>autoclosevideoosd</name>
         <description>Timer to auto close the video OSD (if enabled in the skin settings)</description>
         <start reset="true">Window.IsActive(videoosd) + Skin.HasSetting(OSDAutoClose) + !String.IsEqual(window(home).Property(settingslist_content),osd) + !Window.IsActive(osdsubtitlesettings) + !Window.IsActive(osdaudiosettings) + !Window.IsActive(osdvideosettings) + !Window.IsActive(OSDCMSSettings)</start>

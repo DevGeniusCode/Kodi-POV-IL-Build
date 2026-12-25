@@ -4,7 +4,7 @@ name: Upstream repository health
 # unreachable or malformed (so our own add-ons would stop updating too). This workflow finds out first.
 # It also fails when an upstream index carries an add-on id that is one of ours (it would replace our fork), and when the current
 # POV or Umbrella no longer has a setting id or a route the Account Hub uses (check_accounts_schema.py; zips are read in memory).
-# The second job runs the offline tests of the Account Hub and of FENtastic's ratings; it does not wait for the first one.
+# The second job runs the offline tests of the Account Hub, of FENtastic's ratings and of the playback notices; it does not wait for the first one.
 #
 # Scheduled workflows run on the default branch only, and GitHub pauses them after 60 days without repository activity.
 
@@ -19,17 +19,23 @@ on:
       - ".github/scripts/check_upstreams.py"
       - ".github/scripts/check_accounts_schema.py"
       - ".github/scripts/accounts_tests/**"
+      - ".github/scripts/test_playback_watch.py"
       - "plugin.program.kodipovilwizard/resources/libs/accounts_auth/**"
       - "plugin.program.kodipovilwizard/resources/libs/common/router.py"
       - "plugin.program.kodipovilwizard/resources/libs/common/log_privacy.py"
       - "plugin.program.kodipovilwizard/resources/libs/host_repairs/**"
       - "plugin.program.kodipovilwizard/resources/libs/patches/**"
       - "plugin.program.kodipovilwizard/resources/libs/profiles/**"
+      - "plugin.program.kodipovilwizard/resources/libs/system/playback_watch.py"
+      - "plugin.program.kodipovilwizard/resources/settings.xml"
       - "plugin.program.kodipovilwizard/resources/skins/Default/1080i/AccountHub.xml"
       - "plugin.program.kodipovilwizard/resources/libs/provisioning/update_mode.py"
       - "script.fentastic.helper/resources/lib/**"
       - "skin.fentastic/xml/SkinSettings.xml"
       - "skin.fentastic/xml/Variables.xml"
+      - "skin.*/xml/VideoFullScreen.xml"
+      - "skin.*/xml/Timers.xml"
+      - "skin.*/language/**"
       - "userdata/config_policy.json"
       - "service.subtitles.kodipovilai/resources/lib/core/gemini_state.py"
       - "service.subtitles.kodipovilai/resources/lib/ui/settings_actions/gemini_handoff.py"
@@ -74,3 +80,7 @@ jobs:
       - name: Test FENtastic's ratings (no Kodi, no network)
         if: ${{ !cancelled() }}
         run: python .github/scripts/accounts_tests/test_fentastic_ratings.py
+
+      - name: Test the playback notices (no Kodi, no network)
+        if: ${{ !cancelled() }}
+        run: python .github/scripts/test_playback_watch.py

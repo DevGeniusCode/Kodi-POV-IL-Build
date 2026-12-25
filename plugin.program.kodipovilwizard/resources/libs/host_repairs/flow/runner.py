@@ -24,6 +24,7 @@ from resources.libs.host_repairs.flow.umbrella_steps import _start_service_mirro
 from resources.libs.provisioning.update_window import RUNNER_LOCK, UpdateWindow
 from resources.libs.common import thread_report
 from resources.libs.common.config import CONFIG
+from resources.libs.system.playback_watch import PlaybackWatch
 from resources.libs.system.playlist_timeout import SETTING_ID as PLAYLIST_TIMEOUT_SETTING, PlaylistTimeoutSync
 
 LOCK = RUNNER_LOCK     # provisioning/update_window.py reads it too: the Maintenance update check asks this runner for a window
@@ -187,11 +188,14 @@ def main():
         # Meanwhile an install or update of any patched add-on (POV, Umbrella, Idan Plus, Arctic Fuse 3: Kodi replaces its
         # files and wipes the patches) is repaired within seconds of Kodi finishing unpacking it.
         watch = AddonUpdateWatch()
+        # Slow source / stuck player notices (system/playback_watch.py): one lock-free question per tick, a thread only while a stream plays.
+        playback = PlaybackWatch(stop, monitor)
         while not monitor.abortRequested():
             if monitor.waitForAbort(POLL_SECONDS):
                 break
             watch.poll(monitor)
             playlist_timeout.poll()
+            playback.poll()
             # The update window (provisioning/update_window.py): the only moment Kodi installs add-on updates. True = Kodi just
             # replaced the Wizard itself, and this runner (old code) must give way to a new instance.
             if update.poll(monitor):

@@ -922,6 +922,10 @@ msgctxt "#31611"
 msgid "System"
 msgstr ""
 
+msgctxt "#31613"
+msgid "Loading… data is arriving slowly"
+msgstr ""
+
 ################################################################
 
 # KODI-RD-IL CUSTOM ADDITION:

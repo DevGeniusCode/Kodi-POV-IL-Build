@@ -1,3 +1,8 @@
+0.5.22
+- Playback notices: when a stream keeps stopping to load, a silent notice says that the source is too slow for the file, about how much of the needed rate arrives and, for a source picked in POV, up to what file size to try. An earlier notice comes when the loaded film runs low, and another one when the film is loaded but the player is stuck.
+- The notices only read Kodi's own playback state: no request, no speed test, no automatic pause or jump. The log gets one short line per event, with the host name only.
+- Two switches under Maintenance > Playback, both on: the notices, and the early one.
+
 0.5.21
 - FENtastic ratings: connecting MDBList in the Account Hub turns on FENtastic's ratings too, with or without Umbrella. The skin only gets a note that says "use POV's login"; no token or key is copied, and a key you typed yourself is never touched. Disconnecting MDBList turns them off again.
 - Account Hub: the MDBList row and the phone page say where FENtastic's ratings come from (POV, your own key, not set up), and "sync now" without Umbrella no longer says there is nothing to sync.

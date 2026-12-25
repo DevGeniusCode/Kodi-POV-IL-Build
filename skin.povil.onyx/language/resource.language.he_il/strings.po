@@ -788,3 +788,8 @@ msgstr "טקסט רגיל במסגרת הסימון"
 msgctxt "#31970"
 msgid "With the focus box shown, keep the focused text in its normal color and let the box alone show where you are, instead of also using the focus color."
 msgstr "כשמסגרת הסימון מוצגת, הטקסט נשאר בצבעו הרגיל והמסגרת לבדה מראה את הבחירה."
+
+msgctxt "#31613"
+msgid "Loading… data is arriving slowly"
+msgstr "טוען… הנתונים מגיעים לאט"
+

@@ -930,6 +930,10 @@ msgctxt "#31611"
 msgid "System"
 msgstr ""
 
+msgctxt "#31613"
+msgid "Loading… data is arriving slowly"
+msgstr ""
+
 msgctxt "#700070"
 msgid "Switch FENtastic Player"
 msgstr ""

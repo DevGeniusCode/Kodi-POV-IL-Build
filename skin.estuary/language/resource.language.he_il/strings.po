@@ -736,6 +736,10 @@ msgstr "מערכת"
 #~ msgid "Extras"
 #~ msgstr "מיוחדים"
 
+msgctxt "#31613"
+msgid "Loading… data is arriving slowly"
+msgstr "טוען… הנתונים מגיעים לאט"
+
 #~ msgctxt "#31137"
 #~ msgid "PVR info"
 #~ msgstr "מידע PVR"

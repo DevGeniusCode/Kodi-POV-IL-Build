@@ -60,6 +60,10 @@
         <setting id="playlist_timeout" type="slider" label="זמן המתנה לרשימת השמעה, בשניות (0 = כבוי; נכנס לתוקף אחרי הפעלה מחדש של Kodi)" default="0" range="0,5,120" option="int"/>
         <!-- boot/resource_check.py: at start-up, ask (in Hebrew) whether to clear the cache when free RAM is low or the cache is big. At most every 3 days (7 after a "no"). -->
         <setting id="startup_cache_check" type="bool" label="הצע לנקות מטמון בהפעלה כשהזיכרון נמוך או המטמון גדול" default="true"/>
+        <setting type="lsep" label="ניגון"/>
+        <!-- resources/libs/system/playback_watch.py: silent notices from Kodi's own playback state only (no request, no speed test). -->
+        <setting id="playback_watch" type="bool" label="התראה על טעינה איטית או תקיעה בניגון" default="true"/>
+        <setting id="playback_watch_early" type="bool" subsetting="true" label="התראה מוקדמת כשהטעינה מאטה" default="true" enable="eq(-1,true)"/>
         <setting type="lsep" label="POV"/>
         <!-- Moved from the subtitle add-on (Phase 3). Its original help text (strings.po #32553, Hebrew): "הפעילו כדי שהתוסף הזה לא יבצע שום
              שינוי ב-plugin.video.pov. בדרך כלל הוא מתאים כעשרים מהקבצים של POV בכל הפעלה (תפריטים בעברית, אייקוני ז'אנרים, תוויות איכות
