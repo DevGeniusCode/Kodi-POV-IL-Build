@@ -84,3 +84,7 @@ jobs:
       - name: Test the playback notices (no Kodi, no network)
         if: ${{ !cancelled() }}
         run: python .github/scripts/test_playback_watch.py
+
+      - name: Test the repository check guard (no Kodi, no network)
+        if: ${{ !cancelled() }}
+        run: python .github/scripts/test_repo_check_guard.py

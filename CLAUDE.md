@@ -100,6 +100,8 @@ Subtitle add-on `resources/lib/`: `core/`, `fetching/`, `scoring_matching/`, `sy
 - **Park file** `special://temp/addon_update_window.flag` (refreshed during a window, stale after 90 s): a service of ours that polls the
   GUI makes NO GUI / player / JSON-RPC call while it is fresh (`script.fentastic.helper` and subtitles `core/kodi` `updates_installing`).
   A stop that finds a service inside a GUI call wedges Kodi; a new GUI-polling service checks the file too.
+- **`UpdateAddonRepos` only through `update_mode.post_repo_check()`** (`update_window.py` is the one exception): posted while Kodi installs
+  a batch with the active skin in it, it deadlocks Kodi for good (hang dump, 25 Dec 2026). `test_repo_check_guard.py` enforces it.
 - **Repositories:** `repository.povil` keeps ONE `<dir>` (ours, `verify="sha256"`); every third-party `<dir>` lives in
   `repository.povil.upstream` with no `verify=`. Never add an upstream index that carries an id of ours (Kodi installs the highest version;
   use `FILTERED_UPSTREAMS` in `gen_repo.py`, empty today). A new third-party add-on = a `<dir>` there + `check_upstreams.REQUIRED`.
@@ -149,6 +151,7 @@ python .github/scripts/check_subs_contract.py            # --static skips the pe
 python .github/scripts/accounts_tests/test_accounts.py   # Account Hub, mirrors, parent's code, AccountHub.xml (class names as arguments run a part)
 python .github/scripts/accounts_tests/test_fentastic_ratings.py   # script.fentastic.helper: login, request, pauses, the loop
 python .github/scripts/test_playback_watch.py            # playback notices on a simulated player; the skins' buffering ring and line
+python .github/scripts/test_repo_check_guard.py          # no UpdateAddonRepos while an update window is open
 python .github/scripts/check_accounts_schema.py --local  # the Hub's setting ids and routes against _reference_addons/
 python .github/scripts/gen_repo.py --out site --base-url https://devgeniuscode.github.io/Kodi-POV-IL-Build
 python -m pyflakes <changed .py files>                   # compare with the messages already at HEAD

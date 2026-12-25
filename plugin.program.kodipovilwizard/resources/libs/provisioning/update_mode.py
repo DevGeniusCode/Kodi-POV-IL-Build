@@ -89,6 +89,37 @@ def services_parked():
         return False
 
 
+# ---- Asking Kodi to check the repositories --------------------------------------------------------------------------------
+BUSY_TEXT = 'עדכון כבר מתבצע ברקע.'
+
+
+def post_repo_check(who):
+    """Post UpdateAddonRepos (never waited for), but not while an update window is open. True when it was posted.
+
+    Kodi 21.3 keeps the repository updater's lock while it installs a whole batch (CRepositoryUpdater::OnJobComplete), and the install
+    of the ACTIVE skin waits, without a timeout, for the GUI thread. UpdateAddonRepos runs on the GUI thread and needs that same lock:
+    posted during a batch it froze Kodi for good (dump of 25 Dec 2026: startup.py of a Wizard that had just updated itself). The window
+    has asked for a check itself, so nothing is lost. update_window.py, which opens the window, is the only other place that posts it."""
+    if services_parked():
+        _log('{0}: UpdateAddonRepos not posted, an update window is open'.format(who))
+        return False
+    xbmc.executebuiltin('UpdateAddonRepos')
+    return True
+
+
+def wait_until_unparked(seconds, monitor=None):
+    """For a caller that needs a check of its own (a repository it has just added): wait, at most `seconds`, for an open window to
+    close. True when none is open; False on timeout or when Kodi is closing. Reads a file only."""
+    if not services_parked():
+        return True
+    monitor = monitor or xbmc.Monitor()
+    deadline = time.monotonic() + seconds
+    while services_parked():
+        if time.monotonic() >= deadline or monitor.waitForAbort(1.0):
+            return False
+    return True
+
+
 def _touch_park_file():
     try:
         with open(_park_file(), 'w') as handle:

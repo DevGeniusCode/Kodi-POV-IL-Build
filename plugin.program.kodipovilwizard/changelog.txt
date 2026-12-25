@@ -1,3 +1,7 @@
+0.5.23
+- Fixed: Kodi froze for good when the Wizard and the active skin were updated together. The new Wizard's start-up asked Kodi to check the repositories while Kodi was still installing, and the two waited for each other. The Wizard no longer asks for a check while its update window is open or while Kodi is installing add-ons.
+- "Search for add-on updates", "Force refresh" and "Scan for broken repositories" say that an update is already running instead of starting another check. Installing an add-on waits for the open update window to close first.
+
 0.5.22
 - Playback notices: when a stream keeps stopping to load, a silent notice says that the source is too slow for the file, about how much of the needed rate arrives and, for a source picked in POV, up to what file size to try. An earlier notice comes when the loaded film runs low, and another one when the film is loaded but the player is stuck.
 - The notices only read Kodi's own playback state: no request, no speed test, no automatic pause or jump. The log gets one short line per event, with the host name only.

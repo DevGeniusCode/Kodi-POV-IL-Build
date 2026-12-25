@@ -16,6 +16,7 @@ import xbmc
 from resources.libs.common.config import CONFIG
 from resources.libs.common import logging
 from resources.libs import db
+from resources.libs.provisioning import update_mode
 
 
 def has_addon(addon_id):
@@ -242,10 +243,13 @@ def offered_version(addon_id):
 def check_repositories(monitor=None, timeout=30.0):
     """Post UpdateAddonRepos (a builtin posted without `wait`: the calling thread is never held by the GUI thread) and wait until
     Kodi has written a new check time for a repository. True when it did. When the database cannot be read the wait is a fixed
-    short pause, and the answer is False. What Kodi does with the updates it finds depends on general.addonupdates (update_mode)."""
+    short pause, and the answer is False. What Kodi does with the updates it finds depends on general.addonupdates (update_mode).
+    An open update window is waited for first (at most `timeout`); one that stays open means no check, and False."""
     monitor = monitor or xbmc.Monitor()
+    update_mode.wait_until_unparked(timeout, monitor)
     before = repo_check_stamp()
-    xbmc.executebuiltin('UpdateAddonRepos')
+    if not update_mode.post_repo_check('Repository check'):
+        return False
     if before is None:
         monitor.waitForAbort(3.0)
         return False

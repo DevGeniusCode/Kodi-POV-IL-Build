@@ -224,7 +224,7 @@ Owner modules (all in `resources/libs/provisioning/`):
 | `repo_bootstrap.py` | `ensure_repositories()`: installs / enables `repository.povil` and `repository.povil.upstream` from the site's `-latest.zip` (sha256-checked, only an `<id>/` folder is extracted), then `UpdateLocalAddons` + `UpdateAddonRepos`. The **only** place the Wizard extracts an add-on zip. |
 | `provisioner.py`    | The id lists (`PROVISION_IDS`, `CORE_PROVISION_IDS`, `OWN_PROVISION_IDS`), the `.provisioned` marker, `install_native()`, `provision()`, `run_fresh_install()`, `run_update_check()`, `heal_missing_addons()`. |
 | `addon_state.py`    | `has_addon`, `on_disk`, `enable_addon` (JSON-RPC), `register_and_enable` (Addons DB), `local_version`, `versions_snapshot`, the file-based settle signals (`tree_stamp`, `updates_in_flight`, `wait_until_settled`) and `check_repositories()` (a non-blocking `UpdateAddonRepos`, then waits for a new `lastcheck` in the Addons DB). No network, nothing asks the GUI but `has_addon`. |
-| `update_mode.py`    | Kodi's `general.addonupdates` through JSON-RPC (`get_mode`, `set_mode`, `ON` / `NOTIFY` / `NEVER`), the "an update window is open" flag, and `settle_at_start()` (the first call of `startup.py`). Imports nothing of the Wizard. |
+| `update_mode.py`    | Kodi's `general.addonupdates` through JSON-RPC (`get_mode`, `set_mode`, `ON` / `NOTIFY` / `NEVER`), the "an update window is open" flag, `post_repo_check()` (the only way to ask for `UpdateAddonRepos`: nothing is posted while a window is open), and `settle_at_start()` (the first call of `startup.py`). Imports nothing of the Wizard. |
 | `update_window.py`  | `UpdateWindow` (the runner's idle loop calls `poll()`), `request_manual()` (Maintenance "check for updates"). See "Update window". |
 | `build_sync.py`     | The start-up pass called by `startup.py`: `run_update_check` (repositories only) then `heal_missing_addons`.                                                       |
 
@@ -1386,6 +1386,7 @@ reintroduce them or references to them**:
 │       ├── accounts_tests/test_accounts.py  # offline tests of the Account Hub (stdlib unittest, no Kodi)
 │       ├── accounts_tests/test_fentastic_ratings.py  # offline tests of the FENtastic helper's ratings
 │       ├── test_playback_watch.py  # offline tests of the Wizard's playback notices and the skins' buffering ring
+│       ├── test_repo_check_guard.py  # offline tests: no UpdateAddonRepos while an update window is open
 │       ├── check_favourites.py              # CI: userdata/favourites.xml must match favourites_config.json
 │       ├── format_fentastic_settings.py     # sorts / categorizes skin.fentastic settings.xml (same module as RunScript mode=sort_settings)
 │       └── ...

@@ -33,6 +33,7 @@ from datetime import datetime
 from resources.libs.common.config import CONFIG
 from resources.libs.common import logging
 from resources.libs.common import tools
+from resources.libs.provisioning import update_mode
 
 
 def addon_database(addon=None, state=1, array=False):
@@ -92,11 +93,25 @@ def latest_db(db):
         
 # KODI-RD-IL - Force addon updates FAST method
 def forceUpdate(startup=False):
+    if update_mode.services_parked():
+        logging.log('[Force Update] skipped: an update window is open')
+        if not startup:
+            logging.log_notify(CONFIG.ADDONTITLE, update_mode.BUSY_TEXT)
+        return
+    if startup:
+        # The park file is written by the Wizard that opened the window: one older than 0.5.13 has none, and it goes stale when the
+        # window closes on a batch that still runs. An add-on package written this recently says the same: Kodi may have just replaced
+        # this Wizard and still be installing. Its own check has just run, so nothing is lost.
+        from resources.libs.provisioning.addon_state import updates_in_flight
+        installing = updates_in_flight(quiet=update_mode.WINDOW_STALE_SECONDS)
+        if installing:
+            logging.log('[Force Update] skipped at start: Kodi is installing ({0})'.format(', '.join(installing)))
+            return
     if CONFIG.FORCEUPDATEFAST_ONSTARTUP_NOTIFY == "true":
         xbmc.sleep(4000)
         logging.log_notify(CONFIG.ADDONTITLE,
                            '[COLOR {0}]מחפש עדכוני הרחבות...[/COLOR]'.format(CONFIG.COLOR2))
-    xbmc.executebuiltin('UpdateAddonRepos()')
+    update_mode.post_repo_check('Force Update')
     # Kodi already discovers the local addon graph while starting. Scanning it
     # again competes with the first widget wave. Install/update/repair paths
     # still scan explicitly when they actually change files or enable addons.
@@ -106,7 +121,14 @@ def forceUpdate(startup=False):
 
 def force_check_updates(auto=False, over=False):
     import time
-    
+
+    if update_mode.services_parked():
+        # Before the repositories' rows are cleared: the wait below would only time out, 20 s for each of them
+        logging.log('[Force Check] skipped: an update window is open')
+        if not over:
+            logging.log_notify(CONFIG.ADDONTITLE, update_mode.BUSY_TEXT)
+        return
+
     if not over:
         logging.log_notify(CONFIG.ADDONTITLE,
                            '[COLOR {0}]Force Checking for Updates[/COLOR]'.format(CONFIG.COLOR2))
@@ -121,7 +143,7 @@ def force_check_updates(auto=False, over=False):
     sqldb.commit()
 
     # trigger kodi to check them for updates
-    xbmc.executebuiltin('UpdateAddonRepos')
+    update_mode.post_repo_check('Force Check')
 
     # wait until they have finished updating
     with tools.busy_dialog():

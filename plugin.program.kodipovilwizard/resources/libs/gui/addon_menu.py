@@ -27,6 +27,7 @@ from resources.libs.common.config import CONFIG
 from resources.libs.common import directory
 from resources.libs.common import logging
 from resources.libs.common import tools
+from resources.libs.provisioning import update_mode
 
 
 def installed(addon):
@@ -254,7 +255,7 @@ class AddonMenu:
         self.install_dependency(plugin)
         self.progress_dialog.close()
 
-        xbmc.executebuiltin('UpdateAddonRepos()')
+        update_mode.post_repo_check('Addon Installer')
         xbmc.executebuiltin('UpdateLocalAddons()')
         xbmc.executebuiltin('Container.Refresh()')
 
@@ -305,7 +306,8 @@ class AddonMenu:
                     logging.log(repozip)
                     db.addon_database(repo_id, 1)
                     self.install_addon(repo_id, repozip, over=True)
-                    xbmc.executebuiltin('UpdateAddonRepos()')
+                    update_mode.wait_until_unparked(30)     # Kodi cannot offer the add-on before it read the new repository
+                    update_mode.post_repo_check('Addon Installer')
                     install = install_from_kodi(plugin)
                     if install:
                         xbmc.executebuiltin('Container.Refresh()')
@@ -385,7 +387,7 @@ class AddonMenu:
         progress_dialog.close()
         logging.log_notify("[COLOR {0}]Addon Installer[/COLOR]".format(CONFIG.COLOR1),
                            '[COLOR {0}]{1}: Installed![/COLOR]'.format(CONFIG.COLOR2, name))
-        xbmc.executebuiltin('UpdateAddonRepos()')
+        update_mode.post_repo_check('Addon Installer')
         xbmc.executebuiltin('UpdateLocalAddons()')
         xbmc.executebuiltin('Container.Refresh()')
 
@@ -432,7 +434,7 @@ class AddonMenu:
         progress_dialog.close()
         logging.log_notify("[COLOR {0}]Addon Installer[/COLOR]".format(CONFIG.COLOR1),
                            '[COLOR {0}]{1}: Installed![/COLOR]'.format(CONFIG.COLOR2, name))
-        xbmc.executebuiltin('UpdateAddonRepos()')
+        update_mode.post_repo_check('Addon Installer')
         xbmc.executebuiltin('UpdateLocalAddons()')
         for item in installed:
             if item.startswith('skin.') and not item == 'skin.shortcuts':

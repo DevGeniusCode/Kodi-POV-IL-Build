@@ -33,6 +33,7 @@ except ImportError:
     from urllib2 import Request
 
 from resources.libs.common.config import CONFIG
+from resources.libs.provisioning import update_mode
 
 
 def _version_tuple(value):
@@ -287,11 +288,14 @@ def check_repos():
     from resources.libs.common import tools
     from resources.libs.gui import window
 
+    if not update_mode.post_repo_check('Broken repositories'):     # the scan below reads the log of the check it asks for
+        logging.log_notify(CONFIG.ADDONTITLE, update_mode.BUSY_TEXT)
+        return
+
     progress_dialog = xbmcgui.DialogProgress()
     
     progress_dialog.create(CONFIG.ADDONTITLE, '[COLOR {0}]Checking Repositories...[/COLOR]'.format(CONFIG.COLOR2))
     badrepos = []
-    xbmc.executebuiltin('UpdateAddonRepos')
     repolist = glob.glob(os.path.join(CONFIG.ADDONS, 'repo*'))
     if len(repolist) == 0:
         progress_dialog.close()

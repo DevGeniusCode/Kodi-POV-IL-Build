@@ -18,6 +18,7 @@ from resources.libs.common.config import CONFIG
 from resources.libs.common import logging
 from resources.libs.common import tools
 from resources.libs.provisioning import addon_state
+from resources.libs.provisioning import update_mode
 
 _LOGINFO = xbmc.LOGINFO
 _LOGWARNING = xbmc.LOGWARNING
@@ -191,7 +192,7 @@ def ensure_repositories():
             for _ in range(ENABLE_WAIT_SECONDS):
                 if all(addon_state.has_addon(i) for i in REPOSITORY_IDS) or monitor.waitForAbort(1):
                     break
-            xbmc.executebuiltin('UpdateAddonRepos')
+            update_mode.post_repo_check('Repository bootstrap')     # skipped in a window: check_repositories() asks before an install
     except Exception as err:
         _log('repository bootstrap failed: {0}'.format(err), level=_LOGERROR)
     return all(addon_state.has_addon(i) for i in REPOSITORY_IDS)
